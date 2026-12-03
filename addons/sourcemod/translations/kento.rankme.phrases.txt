@@ -1,49 +1,9 @@
 "Phrases"
 {
-	"BombPickup"
+	"MatchSettlement"
 	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} point(s) {NORMAL}for {RED}picking up the bomb{NORMAL}."
-	}
-	"BombDropped"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {RED}lost {3} point(s) {NORMAL}for {RED}dropping the bomb{NORMAL}."
-	}
-	"MVP"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} point(s) {NORMAL}for being the {RED}MVP{NORMAL}."
-	}
-	"LostSuicide"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {RED}lost {3} point(s) {NORMAL}for {RED}suiciding{NORMAL}."
-	}
-	"LostTK"
-	{
-		"#format"	"{1:s},{2:d},{3:d},{4:s}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {RED}lost {3} point(s) {NORMAL}for {RED}team killing {PINK}{4}{NORMAL}."
-	}
-	"CT_VIPEscaped"
-	{
-		"#format"	"{1:d}"
-		"en"	"{BLUE}Counter-Terrorists{NORMAL} {LIGHTGREEN}got {1} points {NORMAL}for {RED}Escaping as VIP{NORMAL}."
-	}
-	"VIPEscaped"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} points {NORMAL}for {RED}Escaping as VIP{NORMAL}."
-	}
-	"TR_VIPKilled"
-	{
-		"#format"	"{1:d}"
-		"en"	"{ORANGE}Terrorists{NORMAL} {LIGHTGREEN}got {1} points {NORMAL}for {RED}Killing the VIP{NORMAL}."
-	}
-	"VIPKilled"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} points {NORMAL}for {RED}Killing the VIP{NORMAL}."
+		"#format"	"{1:s},{2:d}"
+		"en"	"Match settled. Points changed by {1} to {2}."
 	}
 	"GotPointsBy"
 	{
@@ -54,147 +14,6 @@
 	{
 		"#format"	"{1:s},{2:d},{3:d},{4:d},{5:d},{6:d},{7:d},{8:.2f},{9:d},{10:d}"
 		"en"	"Player{PINK} {1} {NORMAL}is ranked at {GREEN}{2}/{3}{NORMAL}, {PURPLE}{4} points{NORMAL}, {LIGHTGREEN}{5} kills{NORMAL}, {RED}{6} deaths{NORMAL}, {ORANGE}{7} assists{NORMAL}, {BLUE}KDR {8}{NORMAL}, {DARKRED}{9} TKs {NORMAL}and {YELLOW}{10} MVPs{NORMAL}."
-	}
-	"Killing"
-	{
-		"#format"	"{1:s},{2:d},{3:d},{4:s},{5:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} points {NORMAL}for {RED}killing {PINK}{4} {PURPLE}({5}){NORMAL}."
-	}
-	"KillingKillerNotRanked"
-	{
-		"#format"	"{1:s},{2:d},{3:d},{4:s},{5:d},{6:d},{7:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2})[{6}/{7}] {LIGHTGREEN}got {3} points {NORMAL}for {RED}killing {PINK}{4} {PURPLE}({5}){NORMAL}."
-	}
-	"KillingVictimNotRanked"
-	{
-		"#format"	"{1:s},{2:d},{3:d},{4:s},{5:d},{6:d},{7:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} points {NORMAL}for {RED}killing {PINK}{4} {PURPLE}({5})[{6}/{7}]{NORMAL}."
-	}
-	"KillingBothNotRanked"
-	{
-		"#format"	"{1:s},{2:d},{3:d},{4:s},{5:d},{6:d},{7:d},{8:d},{9:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2})[{6}/{7}] {LIGHTGREEN}got {3} points {NORMAL}for {RED}killing {PINK}{4} {PURPLE}({5})[{8}/{9}]{NORMAL}."
-	}
-	"Headshot"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} point {NORMAL}for {RED}Headshot{NORMAL}."
-	}
-	"Flashed Kill"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} point {NORMAL}for {RED}Flashed Kill{NORMAL}."
-	}
-	"Thru Smoke"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} point {NORMAL}for {RED}Through smoke{NORMAL}."
-	}
-	"Wallbang"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} point {NORMAL}for {RED}Wallbang{NORMAL}."
-	}
-	"First Blood"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} point {NORMAL}for {RED}First Blood{NORMAL}."
-	}
-	"No Scope"
-	{
-		"#format"	"{1:s},{2:d},{3:d},{4:s},{5:s},{6:.2f}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} point {NORMAL}for {RED}noscoped {PINK}{4} {NORMAL}with {ORANGE}{5} {NORMAL}who was {RED}{6}{NORMAL} meters away."
-	}
-	"KillStreakGlobal"
-	{
-		"#format"	"{1:s},{2:d},{3:s},{4:d}"
-		"en"	"{PURPLE}★ {1} {PINK}({2}){NORMAL} is on {RED}{3}{NORMAL}! {LIGHTGREEN}and got {4} points{NORMAL}!"
-	}
-	"RevengeGlobal"
-	{
-		"#format"	"{1:s},{2:s},{3:d}"
-		"en"	"{GREEN}Revenge Success{NORMAL}! {PURPLE}{1} {RED}killed {NORMAL}{2} {LIGHTGREEN}and got {3} points{NORMAL}!"
-	}
-	"DoubleKill"
-	{
-		"en"	"{LIGHTGREEN}Double Kill"
-	}
-	"TripleKill"
-	{
-		"en"	"{YELLOW}Triple Kill"
-	}
-	"MegaKill"
-	{
-		"en"	"{ORANGE}Mega Kill"
-	}
-	"UltraKill"
-	{
-		"en"	"{RED}Ultra Kill"
-	}
-	"FirstBloodGlobal"
-	{
-		"#format"	"{1:s},{2:s},{3:d}"
-		"en"	"{GREEN}★ First Blood! {PURPLE}{1} {RED}killed {NORMAL}{2} {LIGHTGREEN}and got {3} points{NORMAL}!"
-	}
-	"TR_Planting"
-	{
-		"#format"	"{1:d}"
-		"en"	"{ORANGE}Terrorists{NORMAL} {LIGHTGREEN}got {1} points {NORMAL}for {RED}Planting the Bomb{NORMAL}."
-	}
-	"Planting"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} points {NORMAL}for {RED}Planting the Bomb{NORMAL}."
-	}
-	"TR_Exploding"
-	{
-		"#format"	"{1:d}"
-		"en"	"{ORANGE}Terrorists{NORMAL} {LIGHTGREEN}got {1} points {NORMAL}for {RED}Exploding the Bomb{NORMAL}."
-	}
-	"Exploding"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} points {NORMAL}for {RED}Exploding the Bomb{NORMAL}."
-	}
-	"CT_Defusing"
-	{
-		"#format"	"{1:d}"
-		"en"	"{BLUE}Counter-Terrorists{NORMAL} {LIGHTGREEN}got {1} points {NORMAL}for {RED}Defusing the Bomb{NORMAL}."
-	}
-	"Defusing"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} points {NORMAL}for {RED}Defusing the Bomb{NORMAL}."
-	}
-	"CT_Hostage"
-	{
-		"#format"	"{1:d}"
-		"en"	"{BLUE}Counter-Terrorists{NORMAL} {LIGHTGREEN}got {1} points {NORMAL}for {RED}Rescuing the Hostage{NORMAL}."
-	}
-	"Hostage"
-	{
-		"#format"	"{1:s},{2:d},{3:d}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} points {NORMAL}for {RED}Rescuing the Hostage{NORMAL}."
-	}
-	"CT_Round"
-	{
-		"#format"	"{1:d}"
-		"en"	"{BLUE}Counter-Terrorists{NORMAL} {LIGHTGREEN}got {1} points {NORMAL}for {RED}Winning the Round{NORMAL}."
-	}
-	"CT_Round_Lose"
-	{
-		"#format"	"{1:d}"
-		"en"	"{BLUE}Counter-Terrorists{NORMAL} {RED}lost {1} points {NORMAL}for {RED}Losing the Round{NORMAL}."
-	}
-	"TR_Round"
-	{
-		"#format"	"{1:d}"
-		"en"	"{ORANGE}Terrorists{NORMAL} {LIGHTGREEN}got {1} points {NORMAL}for {RED}Winning the Round{NORMAL}."
-	}
-	"TR_Round_Lose"
-	{
-		"#format"	"{1:d}"
-		"en"	"{ORANGE}Terrorists{NORMAL} {RED}lost {1} points {NORMAL}for {RED}Losing the Round{NORMAL}."
 	}
 	"PlayerJoinedChat"
 	{
@@ -216,30 +35,10 @@
 		"#format"	"{1:d},{2:d}"
 		"en"	"{RED}Not ranked yet. {NORMAL}You need {RED}{2}{NORMAL} kills for entering the rank. Current {LIGHTGREEN}{1}{NORMAL}."
 	}
-	"AssistKill"
-	{
-		"#format"	"{1:s},{2:d},{3:d},{4:s},{5:s}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} point(s) {NORMAL}for {GREEN}assisting {PINK}{4}{NORMAL} to kill {PINK}{5}{NORMAL}."
-	}
 	"AntiTeamKill"
 	{
 		"#format"	"{1:s},{2:d},{3:d},{4:s}"
 		"en"	"{PINK}{1}{PURPLE} ({2}) {RED}lost {3} point(s) {NORMAL}for {RED}assisting team kill {PINK}{4}{NORMAL}."
-	}
-	"AssistFlash"
-	{
-		"#format"	"{1:s},{2:d},{3:d},{4:s},{5:s}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}got {3} point {NORMAL}for {RED}Assist {PINK}{4} {RED}to Flash {PINK}{5}{NORMAL}."
-	}
-	"AssistTeamKill"
-	{
-		"#format"	"{1:s},{2:d},{3:d},{4:s},{5:s}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {RED}lost {3} point {NORMAL}for {RED}Assist {PINK}{4} {RED}to Kill teammate {PINK}{5}{NORMAL}."
-	}
-	"AssistTeamFlash"
-	{
-		"#format"	"{1:s},{2:d},{3:d},{4:s},{5:s}"
-		"en"	"{PINK}{1}{PURPLE} ({2}) {RED}lost {3} point {NORMAL}for {RED}Assist {PINK}{4} {RED}to Flash teammate {PINK}{5}{NORMAL}."
 	}
 	"Usagepurge"
 	{
@@ -260,31 +59,6 @@
 	"Show Rankme Chat"
 	{
 		"en"	"{LIGHTGREEN}Show Rankme chat messages."
-	}
-	"CT_Win"
-	{
-		"#format"	"{1:d}"
-		"en"	"{BLUE}Counter-Terrorists{NORMAL} {LIGHTGREEN}got {1} points {NORMAL}for {RED}winning the match{NORMAL}."
-	}
-	"TR_Win"
-	{
-		"#format"	"{1:d}"
-		"en"	"{ORANGE}Terrorists{NORMAL} {LIGHTGREEN}got {1} points {NORMAL}for {RED}winning the match{NORMAL}."
-	}
-	"CT_Lose"
-	{
-		"#format"	"{1:d}"
-		"en"	"{BLUE}Counter-Terrorists {RED}lost {1} point(s) {NORMAL}for {RED}losing the match{NORMAL}."
-	}
-	"TR_Lose"
-	{
-		"#format"	"{1:d}"
-		"en"	"{ORANGE}Terrorists {RED}lost {1} point(s) {NORMAL}for {RED}losing the match{NORMAL}."
-	}
-	"Draw"
-	{
-		"#format"	"{1:d}"
-		"en"	"{RED}Match draw{NORMAL}, {PINK}Both teams {LIGHTGREEN}got {1} points {NORMAL}."
 	}
 	"RankCooldown"
 	{
@@ -471,66 +245,6 @@
 	{
 		"en"	"TKs"
 	}
-	"RankMe Menu"
-	{
-		"en"	"RankMe Menu"
-	}
-	"My Rank"
-	{
-		"en"	"My Rank"
-	}
-	"My Stats"
-	{
-		"en"	"My Stats"
-	}
-	"Show Other Players Stats"
-	{
-		"en"	"Show Other Players Stats"
-	}
-	"Session"
-	{
-		"en"	"Session"
-	}
-	"My HitBox Stats"
-	{
-		"en"	"My HitBox Stats"
-	}
-	"My Weapon Stats"
-	{
-		"en"	"My Weapon Stats"
-	}
-	"Show Players Above Me"
-	{
-		"en"	"Show Players Above Me"
-	}
-	"TOP 10"
-	{
-		"en"	"TOP 10"
-	}
-	"TOP Kills"
-	{
-		"en"	"TOP Kills"
-	}
-	"TOP Deaths"
-	{
-		"en"	"TOP Deaths"
-	}
-	"TOP Assists"
-	{
-		"en"	"TOP Assists"
-	}
-	"TOP KDR"
-	{
-		"en"	"TOP KDR"
-	}
-	"TOP TK"
-	{
-		"en"	"TOP TK"
-	}
-	"TOP Weapon"
-	{
-		"en"	"TOP Weapon"
-	}
 	"TOP Grenade"
 	{
 		"en"	"TOP Grenade"
@@ -543,29 +257,9 @@
 	{
 		"en"	"TOP Taser"
 	}
-	"TOP Accuracy"
-	{
-		"en"	"TOP Accuracy"
-	}
-	"TOP HS"
-	{
-		"en"	"TOP HS"
-	}
-	"TOP Time Connected"
-	{
-		"en"	"TOP Time Connected"
-	}
-	"TOP Points"
-	{
-		"en"	"TOP Points"
-	}
 	"MVPs"
 	{
 		"en"	"MVPs"
-	}
-	"TOP MVP"
-	{
-		"en"	"TOP MVP"
 	}
 	"KPR"
 	{
@@ -578,10 +272,6 @@
 	"Damage"
 	{
 		"en"	"Damage"
-	}
-	"TOP Damage"
-	{
-		"en"	"TOP Damage"
 	}
 	"MatchWins"
 	{
@@ -626,30 +316,6 @@
 	"Farthest"
 	{
 		"en"	"Farthest"
-	}
-	"TOP First Blood"
-	{
-		"en"	"TOP First Blood"
-	}
-	"TOP Noscope"
-	{
-		"en"	"TOP Noscope"
-	}
-	"TOP Noscope Distance"
-	{
-		"en"	"TOP Noscope Distance"
-	}
-	"TOP Flashed Kill"
-	{
-		"en"	"TOP Flashed Kill"
-	}
-	"TOP Thru Smoke"
-	{
-		"en"	"TOP Through Smoke"
-	}
-	"TOP Wallbang"
-	{
-		"en"	"TOP Wallbang"
 	}
 	"Wallbangs"
 	{

@@ -1,6 +1,8 @@
 public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
 {
 	MarkNativeAsOptional("Get5_GetGameState");
+	MarkNativeAsOptional("Get5_GetMapNumber");
+	MarkNativeAsOptional("Get5_CSTeamToGet5Team");
 	CreateNative("RankMe_GivePoint", Native_GivePoint);
 	CreateNative("RankMe_GetRank", Native_GetRank);
 	CreateNative("RankMe_GetPoints", Native_GetPoints);
@@ -18,6 +20,9 @@ public int Native_GivePoint(Handle plugin, int numParams)
 {
 	int client = GetNativeCell(1);
 	int iPoints = GetNativeCell(2);
+	if (!IsRankMeClient(client) || !CanSaveRankMePlayer(client))
+		return 0;
+
 	
 	int len;
 	GetNativeStringLength(3, len);
@@ -33,8 +38,19 @@ public int Native_GivePoint(Handle plugin, int numParams)
 	GetNativeString(3, Reason, len + 1);
 	int iPrintToPlayer = GetNativeCell(4);
 	int iPrintToAll = GetNativeCell(5);
-	g_aStats[client].SCORE += iPoints;
-	g_aSession[client].SCORE += iPoints;
+	int score;
+	if (!TryAddRankMeScore(g_aStats[client].SCORE, iPoints, score)) {
+		LogError("[RankMe] Explicit point change exceeds the RankMe integer range");
+		return 0;
+	}
+	if (iPoints != 0) {
+		if (!SaveRankMeExplicitScore(client, score))
+			return 0;
+		g_aStats[client].SCORE = score;
+		AddRankMeSessionPoints(client, iPoints);
+		BuildRankCache();
+	}
+
 	GetClientName(client, Name, sizeof(Name));
 	if (!g_bChatChange)
 		return 0;
@@ -49,6 +65,24 @@ public int Native_GivePoint(Handle plugin, int numParams)
 	}
 
 	return 0;
+}
+
+bool SaveRankMeExplicitScore(int client, int score)
+{
+	char query[512];
+	FormatEx(query, sizeof(query), "UPDATE `%s` SET score = %d WHERE id = %d AND COALESCE(score, 0) = %d",
+		g_sSQLTable, score, g_iRankMeRecordId[client], g_aStats[client].SCORE);
+
+	SQL_LockDatabase(g_hStatsDb);
+	bool saved = SQL_FastQuery(g_hStatsDb, query);
+	if (!saved) {
+		LogRankMeMatchSqlError("Cannot save an explicit point change");
+	} else if (SQL_GetAffectedRows(g_hStatsDb) != 1) {
+		LogError("[RankMe] Cannot save an explicit point change: record %d changed", g_iRankMeRecordId[client]);
+		saved = false;
+	}
+	SQL_UnlockDatabase(g_hStatsDb);
+	return saved;
 }
 
 public int Native_GetRank(Handle plugin, int numParams)
