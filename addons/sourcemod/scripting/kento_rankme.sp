@@ -21,8 +21,6 @@
 
 #define SENDER_WORLD 0
 #define MAX_LENGTH_MENU 470
-#define KILL_STREAK_WINDOW 8
-#define REVENGE_WINDOW 30
 
 enum Get5State {
 	Get5State_None,
@@ -38,39 +36,33 @@ enum Get5State {
 };
 
 native Get5State Get5_GetGameState();
+native int Get5_GetMapNumber();
+native int Get5_CSTeamToGet5Team(int csTeam);
 
 static const char g_sSqliteCreate[] = "CREATE TABLE IF NOT EXISTS `%s` (id INTEGER PRIMARY KEY, steam VARCHAR(40) NOT NULL, name TEXT, lastip TEXT, score NUMERIC, kills NUMERIC, deaths NUMERIC, assists NUMERIC, suicides NUMERIC, tk NUMERIC, shots NUMERIC, hits NUMERIC, headshots NUMERIC, connected NUMERIC, rounds_tr NUMERIC, rounds_ct NUMERIC, lastconnect NUMERIC,knife NUMERIC,glock NUMERIC,hkp2000 NUMERIC,usp_silencer NUMERIC,p250 NUMERIC,deagle NUMERIC,elite NUMERIC,fiveseven NUMERIC,tec9 NUMERIC,cz75a NUMERIC,revolver NUMERIC,nova NUMERIC,xm1014 NUMERIC,mag7 NUMERIC,sawedoff NUMERIC,bizon NUMERIC,mac10 NUMERIC,mp9 NUMERIC,mp7 NUMERIC,ump45 NUMERIC,p90 NUMERIC,galilar NUMERIC,ak47 NUMERIC,scar20 NUMERIC,famas NUMERIC,m4a1 NUMERIC,m4a1_silencer NUMERIC,aug NUMERIC,ssg08 NUMERIC,sg556 NUMERIC,awp NUMERIC,g3sg1 NUMERIC,m249 NUMERIC,negev NUMERIC,hegrenade NUMERIC,flashbang NUMERIC,smokegrenade NUMERIC,inferno NUMERIC,decoy NUMERIC,taser NUMERIC,mp5sd NUMERIC,breachcharge NUMERIC,head NUMERIC, chest NUMERIC, stomach NUMERIC, left_arm NUMERIC, right_arm NUMERIC, left_leg NUMERIC, right_leg NUMERIC,c4_planted NUMERIC,c4_exploded NUMERIC,c4_defused NUMERIC,ct_win NUMERIC, tr_win NUMERIC, hostages_rescued NUMERIC, vip_killed NUMERIC, vip_escaped NUMERIC, vip_played NUMERIC, mvp NUMERIC, damage NUMERIC, match_win NUMERIC, match_draw NUMERIC, match_lose NUMERIC, first_blood NUMERIC, no_scope NUMERIC, no_scope_dis NUMERIC, thru_smoke NUMERIC, blind NUMERIC, assist_flash NUMERIC, assist_team_flash NUMERIC, assist_team_kill NUMERIC, wallbang NUMERIC)";
-static const char g_sMysqlCreate[] = "CREATE TABLE IF NOT EXISTS `%s` (id INTEGER PRIMARY KEY, steam TEXT, name TEXT, lastip TEXT, score NUMERIC, kills NUMERIC, deaths NUMERIC, assists NUMERIC, suicides NUMERIC, tk NUMERIC, shots NUMERIC, hits NUMERIC, headshots NUMERIC, connected NUMERIC, rounds_tr NUMERIC, rounds_ct NUMERIC, lastconnect NUMERIC,knife NUMERIC,glock NUMERIC,hkp2000 NUMERIC,usp_silencer NUMERIC,p250 NUMERIC,deagle NUMERIC,elite NUMERIC,fiveseven NUMERIC,tec9 NUMERIC,cz75a NUMERIC,revolver NUMERIC,nova NUMERIC,xm1014 NUMERIC,mag7 NUMERIC,sawedoff NUMERIC,bizon NUMERIC,mac10 NUMERIC,mp9 NUMERIC,mp7 NUMERIC,ump45 NUMERIC,p90 NUMERIC,galilar NUMERIC,ak47 NUMERIC,scar20 NUMERIC,famas NUMERIC,m4a1 NUMERIC,m4a1_silencer NUMERIC,aug NUMERIC,ssg08 NUMERIC,sg556 NUMERIC,awp NUMERIC,g3sg1 NUMERIC,m249 NUMERIC,negev NUMERIC,hegrenade NUMERIC,flashbang NUMERIC,smokegrenade NUMERIC,inferno NUMERIC,decoy NUMERIC,taser NUMERIC,mp5sd NUMERIC,breachcharge NUMERIC,head NUMERIC, chest NUMERIC, stomach NUMERIC, left_arm NUMERIC, right_arm NUMERIC, left_leg NUMERIC, right_leg NUMERIC,c4_planted NUMERIC,c4_exploded NUMERIC,c4_defused NUMERIC,ct_win NUMERIC, tr_win NUMERIC, hostages_rescued NUMERIC, vip_killed NUMERIC, vip_escaped NUMERIC, vip_played NUMERIC, mvp NUMERIC, damage NUMERIC, match_win NUMERIC, match_draw NUMERIC, match_lose NUMERIC, first_blood NUMERIC, no_scope NUMERIC, no_scope_dis NUMERIC, thru_smoke NUMERIC, blind NUMERIC, assist_flash NUMERIC, assist_team_flash NUMERIC, assist_team_kill NUMERIC, wallbang NUMERIC) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci";
-static const char g_sSqlInsert[] = "INSERT INTO `%s` VALUES (NULL,'%s','%s','%s','%d','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0');";
+static const char g_sMysqlCreate[] = "CREATE TABLE IF NOT EXISTS `%s` (id INTEGER PRIMARY KEY, steam TEXT, name TEXT, lastip TEXT, score NUMERIC, kills NUMERIC, deaths NUMERIC, assists NUMERIC, suicides NUMERIC, tk NUMERIC, shots NUMERIC, hits NUMERIC, headshots NUMERIC, connected NUMERIC, rounds_tr NUMERIC, rounds_ct NUMERIC, lastconnect NUMERIC,knife NUMERIC,glock NUMERIC,hkp2000 NUMERIC,usp_silencer NUMERIC,p250 NUMERIC,deagle NUMERIC,elite NUMERIC,fiveseven NUMERIC,tec9 NUMERIC,cz75a NUMERIC,revolver NUMERIC,nova NUMERIC,xm1014 NUMERIC,mag7 NUMERIC,sawedoff NUMERIC,bizon NUMERIC,mac10 NUMERIC,mp9 NUMERIC,mp7 NUMERIC,ump45 NUMERIC,p90 NUMERIC,galilar NUMERIC,ak47 NUMERIC,scar20 NUMERIC,famas NUMERIC,m4a1 NUMERIC,m4a1_silencer NUMERIC,aug NUMERIC,ssg08 NUMERIC,sg556 NUMERIC,awp NUMERIC,g3sg1 NUMERIC,m249 NUMERIC,negev NUMERIC,hegrenade NUMERIC,flashbang NUMERIC,smokegrenade NUMERIC,inferno NUMERIC,decoy NUMERIC,taser NUMERIC,mp5sd NUMERIC,breachcharge NUMERIC,head NUMERIC, chest NUMERIC, stomach NUMERIC, left_arm NUMERIC, right_arm NUMERIC, left_leg NUMERIC, right_leg NUMERIC,c4_planted NUMERIC,c4_exploded NUMERIC,c4_defused NUMERIC,ct_win NUMERIC, tr_win NUMERIC, hostages_rescued NUMERIC, vip_killed NUMERIC, vip_escaped NUMERIC, vip_played NUMERIC, mvp NUMERIC, damage NUMERIC, match_win NUMERIC, match_draw NUMERIC, match_lose NUMERIC, first_blood NUMERIC, no_scope NUMERIC, no_scope_dis NUMERIC, thru_smoke NUMERIC, blind NUMERIC, assist_flash NUMERIC, assist_team_flash NUMERIC, assist_team_kill NUMERIC, wallbang NUMERIC) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci";
+static const char g_sSqlInsert[] = "INSERT INTO `%s` SELECT NULL,'%s','%s','%s','%d','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0' FROM (SELECT 1) AS new_record LEFT JOIN `%s` AS existing_record ON %s WHERE existing_record.id IS NULL;";
 
-static const char g_sSqlSaveBase[] = "UPDATE `%s` SET score = '%i', kills = '%i', deaths='%i', assists='%i',suicides='%i',tk='%i',shots='%i',hits='%i',headshots='%i', rounds_tr = '%i', rounds_ct = '%i',lastip='%s',name='%s'%s,head='%i',chest='%i', stomach='%i',left_arm='%i',right_arm='%i',left_leg='%i',right_leg='%i' WHERE %s;";
-static const char g_sSqlSave2Base[] = "UPDATE `%s` SET c4_planted='%i',c4_exploded='%i',c4_defused='%i',ct_win='%i',tr_win='%i', hostages_rescued='%i',vip_killed = '%d',vip_escaped = '%d',vip_played = '%d', mvp='%i', damage='%i', match_win='%i', match_draw='%i', match_lose='%i', first_blood='%i', no_scope='%i', no_scope_dis='%i', thru_smoke='%i', blind='%i', assist_flash='%i', assist_team_flash='%i', assist_team_kill='%i', wallbang='%i', lastconnect='%i', connected='%i' WHERE %s;";
+static const char g_sSqlSaveBase[] = "UPDATE `%s` SET kills = '%i', deaths='%i', assists='%i',suicides='%i',tk='%i',shots='%i',hits='%i',headshots='%i', rounds_tr = '%i', rounds_ct = '%i',lastip='%s',name='%s'%s,head='%i',chest='%i', stomach='%i',left_arm='%i',right_arm='%i',left_leg='%i',right_leg='%i' WHERE id = %d;";
+static const char g_sSqlSave2Base[] = "UPDATE `%s` SET c4_planted='%i',c4_exploded='%i',c4_defused='%i',ct_win='%i',tr_win='%i', hostages_rescued='%i',vip_killed = '%d',vip_escaped = '%d',vip_played = '%d', mvp='%i', damage='%i', first_blood='%i', no_scope='%i', no_scope_dis='%i', thru_smoke='%i', blind='%i', assist_flash='%i', assist_team_flash='%i', assist_team_kill='%i', wallbang='%i', lastconnect='%i', connected='%i' WHERE id = %d;";
 
-static const char g_sSqlRetrieveClient[] = "SELECT * FROM `%s` WHERE %s;";
-static const char g_sSqlRemoveDuplicateSQLite[] = "delete from `%s` where `%s`.id > (SELECT min(id) from `%s` as t2 WHERE t2.steam=`%s`.steam);";
-static const char g_sSqlRemoveDuplicateNameSQLite[] = "delete from `%s` where `%s`.id > (SELECT min(id) from `%s` as t2 WHERE t2.name=`%s`.name);";
-static const char g_sSqlRemoveDuplicateIpSQLite[] = "delete from `%s` where `%s`.id > (SELECT min(id) from `%s` as t2 WHERE t2.lastip=`%s`.lastip);";
-static const char g_sSqlRemoveDuplicateMySQL[] = "delete from `%s` USING `%s`, `%s` as vtable WHERE (`%s`.id>vtable.id) AND (`%s`.steam=vtable.steam);";
-static const char g_sSqlRemoveDuplicateNameMySQL[] = "delete from `%s` USING `%s`, `%s` as vtable WHERE (`%s`.id>vtable.id) AND (`%s`.name=vtable.name);";
-static const char g_sSqlRemoveDuplicateIpMySQL[] = "delete from `%s` USING `%s`, `%s` as vtable WHERE (`%s`.id>vtable.id) AND (`%s`.ip=vtable.ip);";
+static const char g_sSqlRetrieveClient[] = "SELECT * FROM `%s` WHERE %s ORDER BY id LIMIT 1;";
+static const char g_sSqlRemoveDuplicateSQLite[] = "DELETE FROM `%s` WHERE id IN (SELECT newer.id FROM `%s` AS newer JOIN `%s` AS older ON older.id < newer.id AND (%s));";
+static const char g_sSqlRemoveDuplicateMySQL[] = "DELETE newer FROM `%s` AS newer JOIN `%s` AS older ON older.id < newer.id AND (%s);";
 stock const char g_sWeaponsNamesGame[42][] =  { "knife", "glock", "hkp2000", "usp_silencer", "p250", "deagle", "elite", "fiveseven", "tec9", "cz75a", "revolver", "nova", "xm1014", "mag7", "sawedoff", "bizon", "mac10", "mp9", "mp7", "ump45", "p90", "galilar", "ak47", "scar20", "famas", "m4a1", "m4a1_silencer", "aug", "ssg08", "sg556", "awp", "g3sg1", "m249", "negev", "hegrenade", "flashbang", "smokegrenade", "inferno", "decoy", "taser", "mp5sd", "breachcharge"};
 stock const char g_sWeaponsNamesFull[42][] =  { "WeaponName_knife", "WeaponName_glock", "WeaponName_hkp2000", "WeaponName_usp_silencer", "WeaponName_p250", "WeaponName_deagle", "WeaponName_elite", "WeaponName_fiveseven", "WeaponName_tec9", "WeaponName_cz75a", "WeaponName_revolver", "WeaponName_nova", "WeaponName_xm1014", "WeaponName_mag7", "WeaponName_sawedoff", "WeaponName_bizon", "WeaponName_mac10", "WeaponName_mp9", "WeaponName_mp7", "WeaponName_ump45", "WeaponName_p90", "WeaponName_galilar", "WeaponName_ak47", "WeaponName_scar20", "WeaponName_famas", "WeaponName_m4a1", "WeaponName_m4a1_silencer", "WeaponName_aug", "WeaponName_ssg08", "WeaponName_sg556", "WeaponName_awp", "WeaponName_g3sg1", "WeaponName_m249", "WeaponName_negev", "WeaponName_hegrenade", "WeaponName_flashbang", "WeaponName_smokegrenade", "WeaponName_inferno", "WeaponName_decoy", "WeaponName_taser", "WeaponName_mp5sd", "WeaponName_breachcharge" };
 
 char g_sSQLTable[200];
 Handle g_hStatsDb;
 bool OnDB[MAXPLAYERS + 1];
+int g_iRankMeRecordId[MAXPLAYERS + 1];
+int g_iRankMeLoadGeneration[MAXPLAYERS + 1];
+int g_iRankMeCacheGeneration;
 STATS_NAMES g_aSession[MAXPLAYERS + 1];
 STATS_NAMES g_aStats[MAXPLAYERS + 1];
 WEAPONS_ENUM g_aWeapons[MAXPLAYERS + 1];
 HITBOXES g_aHitBox[MAXPLAYERS + 1];
 int g_TotalPlayers;
-int g_aLastKilledBy[MAXPLAYERS + 1];
-int g_aLastKilledTime[MAXPLAYERS + 1];
-int g_aLastKillTime[MAXPLAYERS + 1];
-int g_aRevengeCount[MAXPLAYERS + 1];
-int g_aKillStreak[MAXPLAYERS + 1];
-int g_aMaxKillStreak[MAXPLAYERS + 1];
-int g_iPlayerElo[MAXPLAYERS + 1];
 Handle g_hErrorLog = INVALID_HANDLE;
 bool g_bErrorHandlingEnabled;
 int g_iErrorCount;
@@ -80,8 +72,7 @@ Handle g_fwdOnPlayerLoaded;
 Handle g_fwdOnPlayerSaved;
 
 bool DEBUGGING = false;
-int g_C4PlantedBy;
-char g_sC4PlantedByName[MAX_NAME_LENGTH];
+int g_iRankMeBombPlanterSerial;
 
 // Preventing duplicates
 char g_aClientSteam[MAXPLAYERS + 1][64];
@@ -100,7 +91,7 @@ bool g_bPendingRankConnectAnnounce[MAXPLAYERS + 1];
 bool g_bRankMeBotIdentity[MAXPLAYERS + 1];
 
 #include <kento_rankme/cvars>
-#include <kento_rankme/elo_optimization>
+#include <kento_rankme/match_settlement>
 #include <kento_rankme/natives>
 #include <kento_rankme/cmds>
 
@@ -122,12 +113,16 @@ void BuildRankMeIdentityWhere(int client, char[] where, int whereSize)
 	if (isBot || g_RankBy == 1) {
 		char escapedName[MAX_NAME_LENGTH * 2 + 1];
 		SQL_EscapeString(g_hStatsDb, g_aClientName[client], escapedName, sizeof(escapedName));
-		if (isBot)
-			FormatEx(where, whereSize, "steam = 'BOT' AND name = '%s'", escapedName);
-		else
-			FormatEx(where, whereSize, "name = '%s'", escapedName);
+		if (isBot) {
+			if (g_bMysql)
+				FormatEx(where, whereSize, "steam = 'BOT' AND BINARY name = BINARY '%s'", escapedName);
+			else
+				FormatEx(where, whereSize, "steam = 'BOT' AND name = '%s' COLLATE BINARY", escapedName);
+		} else {
+			FormatEx(where, whereSize, "steam <> 'BOT' AND name = '%s'", escapedName);
+		}
 	} else if (g_RankBy == 2) {
-		FormatEx(where, whereSize, "lastip = '%s'", g_aClientIp[client]);
+		FormatEx(where, whereSize, "steam <> 'BOT' AND lastip = '%s'", g_aClientIp[client]);
 	} else {
 		FormatEx(where, whereSize, "steam = '%s'", g_aClientSteam[client]);
 	}
@@ -136,7 +131,10 @@ void BuildRankMeIdentityWhere(int client, char[] where, int whereSize)
 bool IsRankMeIdentityMatch(int client, const char[] steam, const char[] name, const char[] ip)
 {
 	if (IsRankMeBotIdentity(client))
-		return StrEqual(steam, "BOT", false) && StrEqual(name, g_aClientName[client], false);
+		return StrEqual(steam, "BOT", false) && StrEqual(name, g_aClientName[client]);
+
+	if (StrEqual(steam, "BOT", false))
+		return false;
 
 	if (g_RankBy == 1)
 		return StrEqual(name, g_aClientName[client], false);
@@ -147,29 +145,19 @@ bool IsRankMeIdentityMatch(int client, const char[] steam, const char[] name, co
 
 int FindRankMeCachedIdentity(int client)
 {
-	if (IsRankMeBotIdentity(client)) {
-		char steam[32], name[128];
-		int rankCount = GetArraySize(g_arrayRankCache[0]);
-		for (int rank = 1; rank < rankCount; rank++) {
-			GetArrayString(g_arrayRankCache[0], rank, steam, sizeof(steam));
-			GetArrayString(g_arrayRankCache[1], rank, name, sizeof(name));
-			if (IsRankMeIdentityMatch(client, steam, name, ""))
-				return rank;
-		}
-		return -1;
+	if (GetRankMeIdentityMode(client) == 0)
+		return FindStringInArray(g_arrayRankCache[0], g_aClientSteam[client]);
+
+	char steam[64], name[MAX_NAME_LENGTH], ip[64];
+	int rankCount = GetArraySize(g_arrayRankCache[0]);
+	for (int rank = 1; rank < rankCount; rank++) {
+		GetArrayString(g_arrayRankCache[0], rank, steam, sizeof(steam));
+		GetArrayString(g_arrayRankCache[1], rank, name, sizeof(name));
+		GetArrayString(g_arrayRankCache[2], rank, ip, sizeof(ip));
+		if (IsRankMeIdentityMatch(client, steam, name, ip))
+			return rank;
 	}
-
-	if (g_RankBy == 1)
-		return FindStringInArray(g_arrayRankCache[1], g_aClientName[client]);
-	if (g_RankBy == 2)
-		return FindStringInArray(g_arrayRankCache[2], g_aClientIp[client]);
-	return FindStringInArray(g_arrayRankCache[0], g_aClientSteam[client]);
-}
-
-void ClearRankMeIdentity(int client)
-{
-	if (client > 0 && client <= MaxClients)
-		g_bRankMeBotIdentity[client] = false;
+	return -1;
 }
 
 public Plugin myinfo =  {
@@ -180,26 +168,10 @@ public Plugin myinfo =  {
 	url = "https://github.com/rogeraabbccdd/Kento-Rankme"
 };
 
-bool IsGet5KnifePhase() {
-	if (GetFeatureStatus(FeatureType_Native, "Get5_GetGameState") != FeatureStatus_Available)
-		return false;
-
-	Get5State state = Get5_GetGameState();
-	return state == Get5State_KnifeRound || state == Get5State_WaitingForKnifeRoundDecision;
-}
-
-bool ShouldGatherRankStats() {
-	if (!g_bEnabled)
-		return false;
-	if (!g_cvarGatherStats.BoolValue)
-		return false;
-	if (!g_bGatherStatsWarmup && GameRules_GetProp("m_bWarmupPeriod") == 1)
-		return false;
-	if (IsGet5KnifePhase())
-		return false;
-	if (g_MinimumPlayers > GetCurrentPlayers())
-		return false;
-	return true;
+bool ShouldGatherRankStats()
+{
+	return g_bEnabled && g_cvarGatherStats.BoolValue && IsRankMeGet5Live()
+		&& (g_RankMeMatchState == RankMeMatch_Live || g_MinimumPlayers <= GetCurrentPlayers());
 }
 
 public void OnPluginStart() {
@@ -209,14 +181,11 @@ public void OnPluginStart() {
 	
 	// EVENTS
 	HookEventEx("player_death", EventPlayerDeath);
-	HookEvent("player_spawn", EventPlayerSpawn);
 	HookEventEx("player_hurt", EventPlayerHurt);
 	HookEventEx("weapon_fire", EventWeaponFire);
 	HookEventEx("bomb_planted", Event_BombPlanted);
 	HookEventEx("bomb_defused", Event_BombDefused);
 	HookEventEx("bomb_exploded", Event_BombExploded);
-	HookEventEx("bomb_dropped", Event_BombDropped);
-	HookEventEx("bomb_pickup", Event_BombPickup);
 	HookEventEx("hostage_rescued", Event_HostageRescued);
 	HookEventEx("vip_killed", Event_VipKilled);
 	HookEventEx("vip_escaped", Event_VipEscaped);
@@ -225,7 +194,6 @@ public void OnPluginStart() {
 	HookEventEx("round_mvp", Event_RoundMVP);
 	HookEventEx("player_changename", OnClientChangeName, EventHookMode_Pre);
 	HookEventEx("player_disconnect", Event_PlayerDisconnect, EventHookMode_Pre);
-	HookEventEx("cs_win_panel_match", Event_WinPanelMatch);
 	
 	// ADMNIN COMMANDS
 	RegAdminCmd("sm_rankme_remove_duplicate", CMD_Duplicate, ADMFLAG_ROOT, "RankMe: Removes the duplicated rows on the database");
@@ -246,7 +214,6 @@ public void OnPluginStart() {
 	RegConsoleCmd("sm_statsme", CMD_StatsMe, "RankMe: Shows your stats");
 	RegConsoleCmd("sm_next", CMD_Next, "RankMe: Shows the next 9 players above you on the TOP");
 	RegConsoleCmd("sm_statsme2", CMD_StatsMe2, "RankMe: Shows the stats from a player");
-	RegConsoleCmd("sm_rankme", CMD_RankMe, "RankMe: Shows a menu with the basic commands");
 	RegConsoleCmd("sm_topassists", CMD_TopAssists, "RankMe: Shows the TOP ordered by Assists");
 	RegConsoleCmd("sm_toptk", CMD_TopTK, "RankMe: Shows the TOP ordered by TKs");
 	RegConsoleCmd("sm_topmvp", CMD_TopMVP, "RankMe: Shows the TOP ordered by MVPs");
@@ -294,86 +261,92 @@ public void OnPluginStart() {
 	}
 }
 
-public void OnConVarChanged_SQLTable(Handle convar, const char[] oldValue, const char[] newValue) {
-
-	g_cvarSQLTable.GetString(g_sSQLTable, sizeof(g_sSQLTable));
-	DB_Connect(true); // Force reloading the stats
+public void OnConVarChanged_Database(Handle convar, const char[] oldValue, const char[] newValue)
+{
+	DB_Connect();
 }
 
-public void OnConVarChanged_MySQL(Handle convar, const char[] oldValue, const char[] newValue) {
-	DB_Connect(false);
-}
+void DB_Connect()
+{
+	char table[sizeof(g_sSQLTable)];
+	g_cvarSQLTable.GetString(table, sizeof(table));
+	bool useMysql = g_cvarMysql.BoolValue;
+	bool storageChanged = useMysql != g_bMysql || !StrEqual(table, g_sSQLTable);
+	if (g_hStatsDb != INVALID_HANDLE && !storageChanged)
+		return;
 
-public void DB_Connect(bool firstload) {
-	
-	if (g_bMysql != g_cvarMysql.BoolValue || firstload) {  // NEEDS TO CONNECT IF CHANGED MYSQL CVAR OR NEVER CONNECTED
-		g_bMysql = g_cvarMysql.BoolValue;
-		g_cvarSQLTable.GetString(g_sSQLTable, sizeof(g_sSQLTable));
-		char sError[256];
-		if (g_bMysql) {
-			g_hStatsDb = SQL_Connect("rankme", false, sError, sizeof(sError));
-		} else {
-			g_hStatsDb = SQLite_UseDatabase("rankme", sError, sizeof(sError));
-		}
-
-		if (g_hStatsDb == INVALID_HANDLE)
-		{
-			SetFailState("[RankMe] Unable to connect to the database (%s)", sError);
-		}
-
-		// SQL_LockDatabase is redundent for SQL_SetCharset
-		if(!SQL_SetCharset(g_hStatsDb, "utf8mb4")){
-			SQL_SetCharset(g_hStatsDb, "utf8");
-		}
-
-		char sQuery[9999];
-		
-		if(g_bMysql)
-		{
-			Format(sQuery, sizeof(sQuery), g_sMysqlCreate, g_sSQLTable);
-		}else{
-			Format(sQuery, sizeof(sQuery), g_sSqliteCreate, g_sSQLTable);
-		}
-		SQL_LockDatabase(g_hStatsDb);
-		SQL_FastQuery(g_hStatsDb, sQuery);
-
-		Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` MODIFY id INTEGER AUTO_INCREMENT", g_sSQLTable);
-		SQL_FastQuery(g_hStatsDb, sQuery);
-
-		static const char g_sAlterColumns[][] = {
-			"vip_killed", "vip_escaped", "vip_played",
-			"match_win", "match_draw", "match_lose",
-			"first_blood", "no_scope", "no_scope_dis",
-			"thru_smoke", "blind", "assist_flash",
-			"assist_team_flash", "assist_team_kill", "wallbang"
-		};
-		for (int i = 0; i < sizeof(g_sAlterColumns); i++) {
-			Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` ADD COLUMN %s NUMERIC", g_sSQLTable, g_sAlterColumns[i]);
-			SQL_FastQuery(g_hStatsDb, sQuery);
-		}
-
-		Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` ADD COLUMN mp5sd NUMERIC AFTER taser", g_sSQLTable);
-		SQL_FastQuery(g_hStatsDb, sQuery);
-		Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` ADD COLUMN breachcharge NUMERIC AFTER mp5sd", g_sSQLTable);
-		SQL_FastQuery(g_hStatsDb, sQuery);
-		Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` CHANGE steam steam VARCHAR(40)", g_sSQLTable);
-		SQL_FastQuery(g_hStatsDb, sQuery);
-		SQL_UnlockDatabase(g_hStatsDb);
-		
-		for (int i = 1; i <= MaxClients; i++) {
-			if (IsClientInGame(i))
-				OnClientPutInServer(i);
-		}
+	if (storageChanged) {
+		ResetRankMeMatch();
+		for (int client = 1; client <= MaxClients; client++)
+			ClearRankMePendingSettlement(client);
 	}
-	
+
+	delete g_hStatsDb;
+	g_iRankMeCacheGeneration++;
+	g_bMysql = useMysql;
+	strcopy(g_sSQLTable, sizeof(g_sSQLTable), table);
+	char sError[256];
+	if (g_bMysql) {
+		g_hStatsDb = SQL_Connect("rankme", false, sError, sizeof(sError));
+	} else {
+		g_hStatsDb = SQLite_UseDatabase("rankme", sError, sizeof(sError));
+	}
+
+	if (g_hStatsDb == INVALID_HANDLE)
+	{
+		SetFailState("[RankMe] Unable to connect to the database (%s)", sError);
+	}
+
+	// SQL_LockDatabase is redundent for SQL_SetCharset
+	if(!SQL_SetCharset(g_hStatsDb, "utf8mb4")){
+		SQL_SetCharset(g_hStatsDb, "utf8");
+	}
+
+	char sQuery[9999];
+
+	if(g_bMysql)
+	{
+		Format(sQuery, sizeof(sQuery), g_sMysqlCreate, g_sSQLTable);
+	}else{
+		Format(sQuery, sizeof(sQuery), g_sSqliteCreate, g_sSQLTable);
+	}
+	SQL_LockDatabase(g_hStatsDb);
+	SQL_FastQuery(g_hStatsDb, sQuery);
+
+	Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` MODIFY id INTEGER AUTO_INCREMENT", g_sSQLTable);
+	SQL_FastQuery(g_hStatsDb, sQuery);
+
+	static const char g_sAlterColumns[][] = {
+		"vip_killed", "vip_escaped", "vip_played",
+		"match_win", "match_draw", "match_lose",
+		"first_blood", "no_scope", "no_scope_dis",
+		"thru_smoke", "blind", "assist_flash",
+		"assist_team_flash", "assist_team_kill", "wallbang"
+	};
+	for (int i = 0; i < sizeof(g_sAlterColumns); i++) {
+		Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` ADD COLUMN %s NUMERIC", g_sSQLTable, g_sAlterColumns[i]);
+		SQL_FastQuery(g_hStatsDb, sQuery);
+	}
+
+	Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` ADD COLUMN mp5sd NUMERIC AFTER taser", g_sSQLTable);
+	SQL_FastQuery(g_hStatsDb, sQuery);
+	Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` ADD COLUMN breachcharge NUMERIC AFTER mp5sd", g_sSQLTable);
+	SQL_FastQuery(g_hStatsDb, sQuery);
+	Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` CHANGE steam steam VARCHAR(40)", g_sSQLTable);
+	SQL_FastQuery(g_hStatsDb, sQuery);
+	DropLegacyRankMeSteamIndex();
+	SQL_UnlockDatabase(g_hStatsDb);
+
+	for (int client = 1; client <= MaxClients; client++) {
+		if (IsRankMeClient(client) && (storageChanged || !OnDB[client]))
+			OnClientPutInServer(client);
+	}
 }
+
 public void OnConfigsExecuted() {
 	GetCvarValues();
 
-	if (g_hStatsDb == INVALID_HANDLE)
-		DB_Connect(true);
-	else
-		DB_Connect(false);
+	DB_Connect();
 	char sQuery[1000];
 	if (g_AutoPurge > 0) {
 		int DeleteBefore = GetTime() - (g_AutoPurge * 86400);
@@ -381,74 +354,64 @@ public void OnConfigsExecuted() {
 		SQL_TQuery(g_hStatsDb, SQL_PurgeCallback, sQuery);
 	}
 	
-	if (g_bRankBots){
-		Format(sQuery, sizeof(sQuery), "SELECT * FROM `%s` WHERE kills >= '%d'", g_sSQLTable, g_MinimalKills);
-	}
-	else{
-		Format(sQuery, sizeof(sQuery), "SELECT * FROM `%s` WHERE kills >= '%d' AND steam <> 'BOT'", g_sSQLTable, g_MinimalKills);
-	}
+	MakeSelectQuery(sQuery, sizeof(sQuery));
 	SQL_TQuery(g_hStatsDb, SQL_GetPlayersCallback, sQuery);
 
-	CheckUnique();
 	BuildRankCache();
 	ValidateStartupConfiguration();
-	if (g_bUseEloSystem)
-		InitializeEloOptimization();
 }
 
-void CheckUnique(){
-	char sQuery[1000];
-	if(g_bMysql)	Format(sQuery, sizeof(sQuery), "SHOW INDEX FROM `%s` WHERE Key_name = 'steam'", g_sSQLTable);
-	else			Format(sQuery, sizeof(sQuery), "PRAGMA INDEX_LIST('%s')", g_sSQLTable);
-	SQL_TQuery(g_hStatsDb, SQL_SetUniqueCallback, sQuery);
-}
+void DropLegacyRankMeSteamIndex()
+{
+	char query[512];
+	if (g_bMysql)
+		FormatEx(query, sizeof(query), "SHOW INDEX FROM `%s` WHERE Key_name = 'steam' AND Non_unique = 0", g_sSQLTable);
+	else
+		FormatEx(query, sizeof(query), "PRAGMA INDEX_LIST('%s')", g_sSQLTable);
 
-public void SQL_SetUniqueCallback(Handle owner, Handle hndl, const char[] error, any Datapack){
-	if (hndl == INVALID_HANDLE)
-	{
-		LogError("[RankMe] Check Unique Key Fail: %s", error);
+	DBResultSet indexes = SQL_Query(g_hStatsDb, query);
+	if (indexes == null) {
+		char error[256];
+		SQL_GetError(g_hStatsDb, error, sizeof(error));
+		LogError("[RankMe] Cannot check the legacy Steam index: %s", error);
 		return;
 	}
-	
-	bool hasunique;
-	if(SQL_GetRowCount(hndl) > 0)	hasunique = true;
-	else hasunique = false;
 
-	char sQuery[1000];
-	if (g_bRankBots){
-		//only drop it when theres unique key
-		if(hasunique){
-			if(g_bMysql)	Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` DROP INDEX steam", g_sSQLTable);
-			else			Format(sQuery, sizeof(sQuery), "DROP INDEX steam");
-			SQL_TQuery(g_hStatsDb, SQL_NothingCallback, sQuery);
+	bool found;
+	if (g_bMysql) {
+		found = SQL_FetchRow(indexes);
+	} else {
+		char name[64];
+		while (SQL_FetchRow(indexes)) {
+			SQL_FetchString(indexes, 1, name, sizeof(name));
+			if (StrEqual(name, "steam") && SQL_FetchInt(indexes, 2) != 0) {
+				found = true;
+				break;
+			}
 		}
 	}
-	else{
-		Format(sQuery, sizeof(sQuery), "DELETE FROM `%s` WHERE steam = 'BOT'" ,g_sSQLTable);
-		SQL_TQuery(g_hStatsDb, SQL_NothingCallback, sQuery);
+	delete indexes;
 
-		// check unique key is exists or not
-		if(SQL_GetRowCount(hndl) < 1){
-			if(g_bMysql)	Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` ADD UNIQUE(steam)" ,g_sSQLTable);
-			else			Format(sQuery, sizeof(sQuery), "CREATE UNIQUE INDEX steam ON `%s`(steam)" ,g_sSQLTable);
-			SQL_TQuery(g_hStatsDb, SQL_NothingCallback, sQuery);
-		}
+	if (!found)
+		return;
+
+	if (g_bMysql)
+		FormatEx(query, sizeof(query), "ALTER TABLE `%s` DROP INDEX steam", g_sSQLTable);
+	else
+		strcopy(query, sizeof(query), "DROP INDEX steam");
+
+	if (!SQL_FastQuery(g_hStatsDb, query)) {
+		char error[256];
+		SQL_GetError(g_hStatsDb, error, sizeof(error));
+		LogError("[RankMe] Cannot remove the legacy Steam index: %s", error);
 	}
 }
 
 void BuildRankCache()
 {
-	if(!g_bRankCache)
+	if (!g_bRankCache || g_hStatsDb == INVALID_HANDLE)
 		return;
-	
-	ClearArray(g_arrayRankCache[0]);
-	ClearArray(g_arrayRankCache[1]);
-	ClearArray(g_arrayRankCache[2]);
-	
-	PushArrayString(g_arrayRankCache[0], "Rank By SteamId: This is First Line in Array");
-	PushArrayString(g_arrayRankCache[1], "Rank By Name: This is First Line in Array");
-	PushArrayString(g_arrayRankCache[2], "Rank By IP: This is First Line in Array");
-	
+
 	char query[1000];
 	MakeSelectQuery(query, sizeof(query));
 
@@ -456,19 +419,30 @@ void BuildRankCache()
 		Format(query, sizeof(query), "%s ORDER BY score DESC", query);
 	else if(g_RankMode == 2)
 		Format(query, sizeof(query), "%s ORDER BY CAST(kills as DECIMAL)/CAST(Case when deaths=0 then 1 ELSE deaths END as DECIMAL) DESC", query);
-	
-	SQL_TQuery(g_hStatsDb, SQL_BuildRankCache, query);
+
+	SQL_TQuery(g_hStatsDb, SQL_BuildRankCache, query, ++g_iRankMeCacheGeneration);
 }
 
-public void SQL_BuildRankCache(Handle owner, Handle hndl, const char[] error, any unuse)
+public void SQL_BuildRankCache(Handle owner, Handle hndl, const char[] error, any generation)
 {
+	if (!g_bRankCache || generation != g_iRankMeCacheGeneration)
+		return;
+
 	if (hndl == INVALID_HANDLE)
 	{
-		LogError("[RankMe] : build rank cache failed", error);
+		LogError("[RankMe] Build rank cache failed: %s", error);
 		return;
 	}
-	
-	if(SQL_GetRowCount(hndl))
+
+	ClearArray(g_arrayRankCache[0]);
+	ClearArray(g_arrayRankCache[1]);
+	ClearArray(g_arrayRankCache[2]);
+
+	PushArrayString(g_arrayRankCache[0], "Rank By SteamId: This is First Line in Array");
+	PushArrayString(g_arrayRankCache[1], "Rank By Name: This is First Line in Array");
+	PushArrayString(g_arrayRankCache[2], "Rank By IP: This is First Line in Array");
+
+	if (SQL_GetRowCount(hndl))
 	{
 		char steamid[32], name[128], ip[32];
 		while(SQL_FetchRow(hndl))
@@ -487,76 +461,41 @@ public void SQL_BuildRankCache(Handle owner, Handle hndl, const char[] error, an
 
 public void OnClientChangeName(Handle event, const char[] name, bool dontBroadcast)
 {
-	if (!g_bEnabled)
-		return;
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
-	if (!g_bRankBots && (!IsValidClient(client) || IsRankMeBotIdentity(client) || IsFakeClient(client)))
+	if (!g_bEnabled || !IsRankMeClient(client) || g_aClientSteam[client][0] == '\0')
 		return;
-	if (IsClientConnected(client))
-	{
-		char clientnewname[MAX_NAME_LENGTH];
-		GetEventString(event, "newname", clientnewname, sizeof(clientnewname));
-		if (client == g_C4PlantedBy)
-			strcopy(g_sC4PlantedByName, sizeof(g_sC4PlantedByName), clientnewname);
 
-		char query[10000];
-		int identityMode = GetRankMeIdentityMode(client);
-		if (identityMode == 1) {
-			OnDB[client] = false;
-			g_aSession[client].Reset();
-			g_aStats[client].Reset();
-			g_aStats[client].SCORE = g_PointsStart;
-			g_aWeapons[client].Reset();
-			g_aSession[client].CONNECTED = GetTime();
-			
-			strcopy(g_aClientName[client], MAX_NAME_LENGTH, clientnewname);
-			
-			char identityWhere[MAX_NAME_LENGTH * 2 + 32];
-			BuildRankMeIdentityWhere(client, identityWhere, sizeof(identityWhere));
-			Format(query, sizeof(query), g_sSqlRetrieveClient, g_sSQLTable, identityWhere);
-			if (DEBUGGING) {
-				PrintToServer(query);
-				LogError("%s", query);
-			}
-			SQL_TQuery(g_hStatsDb, SQL_LoadPlayerCallback, query, client);
-			
-		} else {
-			char escapedName[MAX_NAME_LENGTH * 2 + 1];
-			SQL_EscapeString(g_hStatsDb, clientnewname, escapedName, sizeof(escapedName));
-			if (identityMode == 0)
-				Format(query, sizeof(query), "UPDATE `%s` SET name='%s' WHERE steam = '%s';", g_sSQLTable, escapedName, g_aClientSteam[client]);
-			else
-				Format(query, sizeof(query), "UPDATE `%s` SET name='%s' WHERE lastip = '%s';", g_sSQLTable, escapedName, g_aClientIp[client]);
-			
-			SQL_TQuery(g_hStatsDb, SQL_NothingCallback, query);
-		}
+	char newName[MAX_NAME_LENGTH];
+	GetEventString(event, "newname", newName, sizeof(newName));
+
+	if (GetRankMeIdentityMode(client) == 1) {
+		SalvarPlayer(client);
+		ResetRankMePlayerStats(client);
+		strcopy(g_aClientName[client], sizeof(g_aClientName[]), newName);
+		if (g_hStatsDb != INVALID_HANDLE)
+			QueueRankMeLoad(client);
+		return;
 	}
+
+	strcopy(g_aClientName[client], sizeof(g_aClientName[]), newName);
+	if (!CanSaveRankMePlayer(client))
+		return;
+
+	char query[512], escapedName[MAX_NAME_LENGTH * 2 + 1];
+	SQL_EscapeString(g_hStatsDb, newName, escapedName, sizeof(escapedName));
+	FormatEx(query, sizeof(query), "UPDATE `%s` SET name = '%s' WHERE id = %d", g_sSQLTable, escapedName, g_iRankMeRecordId[client]);
+	SQL_TQuery(g_hStatsDb, SQL_NothingCallback, query);
 }
 
 int GetCurrentPlayers()
 {
 	int count;
 	for (int i = 1; i <= MaxClients; i++) {
-		if (IsClientInGame(i) && (!IsFakeClient(i) || g_bRankBots) && GetClientTeam(i) != CS_TEAM_SPECTATOR && GetClientTeam(i) != CS_TEAM_NONE) {
+		if (IsRankMeClient(i) && (GetClientTeam(i) == CS_TEAM_T || GetClientTeam(i) == CS_TEAM_CT)) {
 			count++;
 		}
 	}
 	return count;
-}
-
-void ApplyScoreLoss(int client, int loss)
-{
-	g_aStats[client].SCORE -= loss;
-	if (g_bPointsMinEnabled && g_aStats[client].SCORE < g_PointsMin)
-	{
-		int diff = g_PointsMin - g_aStats[client].SCORE;
-		g_aStats[client].SCORE = g_PointsMin;
-		g_aSession[client].SCORE -= diff;
-	}
-	else
-	{
-		g_aSession[client].SCORE -= loss;
-	}
 }
 
 void BuildSaveQueries(int client, char[] query, int qSize, char[] query2, int q2Size)
@@ -571,34 +510,21 @@ void BuildSaveQueries(int client, char[] query, int qSize, char[] query2, int q2
 		Format(weapons_query, sizeof(weapons_query), "%s,%s='%d'", weapons_query, g_sWeaponsNamesGame[i], weapon_array[i]);
 	}
 
-	char identityWhere[MAX_NAME_LENGTH * 2 + 32];
-	BuildRankMeIdentityWhere(client, identityWhere, sizeof(identityWhere));
-
-	Format(query, qSize, g_sSqlSaveBase, g_sSQLTable, g_aStats[client].SCORE, g_aStats[client].KILLS, g_aStats[client].DEATHS, g_aStats[client].ASSISTS, g_aStats[client].SUICIDES, g_aStats[client].TK,
+	int id = g_iRankMeRecordId[client];
+	Format(query, qSize, g_sSqlSaveBase, g_sSQLTable, g_aStats[client].KILLS, g_aStats[client].DEATHS, g_aStats[client].ASSISTS, g_aStats[client].SUICIDES, g_aStats[client].TK,
 		g_aStats[client].SHOTS, g_aStats[client].HITS, g_aStats[client].HEADSHOTS, g_aStats[client].ROUNDS_TR, g_aStats[client].ROUNDS_CT, g_aClientIp[client], sEscapeName, weapons_query,
 		g_aHitBox[client].HEAD, g_aHitBox[client].CHEST, g_aHitBox[client].STOMACH, g_aHitBox[client].LEFT_ARM, g_aHitBox[client].RIGHT_ARM, g_aHitBox[client].LEFT_LEG, g_aHitBox[client].RIGHT_LEG,
-		identityWhere);
+		id);
 
 	Format(query2, q2Size, g_sSqlSave2Base, g_sSQLTable, g_aStats[client].C4_PLANTED, g_aStats[client].C4_EXPLODED, g_aStats[client].C4_DEFUSED, g_aStats[client].CT_WIN, g_aStats[client].TR_WIN,
 		g_aStats[client].HOSTAGES_RESCUED, g_aStats[client].VIP_KILLED, g_aStats[client].VIP_ESCAPED, g_aStats[client].VIP_PLAYED, g_aStats[client].MVP, g_aStats[client].DAMAGE,
-		g_aStats[client].MATCH_WIN, g_aStats[client].MATCH_DRAW, g_aStats[client].MATCH_LOSE,
 		g_aStats[client].FB, g_aStats[client].NS, g_aStats[client].NSD,
 		g_aStats[client].SMOKE, g_aStats[client].BLIND, g_aStats[client].AF, g_aStats[client].ATF, g_aStats[client].ATK, g_aStats[client].WALL,
 		GetTime(), g_aStats[client].CONNECTED + GetTime() - g_aSession[client].CONNECTED,
-		identityWhere);
-}
-
-void ResetPlayerCombatData(int client) {
-	g_aLastKilledBy[client] = 0;
-	g_aLastKilledTime[client] = 0;
-	g_aLastKillTime[client] = 0;
-	g_aRevengeCount[client] = 0;
-	g_aKillStreak[client] = 0;
+		id);
 }
 
 void ResetPlayerRuntimeData(int client) {
-	ResetPlayerCombatData(client);
-	g_aMaxKillStreak[client] = 0;
 	g_bRankMeLanguageReady[client] = false;
 	g_bPendingRankConnectAnnounce[client] = false;
 }
@@ -683,57 +609,21 @@ void FormatRankMePlayerLeftMessage(int client, char[] buffer, int maxlen, const 
 	BB_EndClientTranslation(client, previousLanguage);
 }
 
-void FormatRankMeFirstBloodGlobalMessage(int client, char[] buffer, int maxlen, const char[] attackerName, const char[] victimName, int bonusPoints) {
-	int previousLanguage;
-	buffer[0] = '\0';
-	if (!BB_BeginClientTranslation(client, previousLanguage)) return;
-	FormatEx(buffer, maxlen, "%T", "FirstBloodGlobal", client, attackerName, victimName, bonusPoints);
-	BB_EndClientTranslation(client, previousLanguage);
-}
-
-void FormatRankMeRevengeGlobalMessage(int client, char[] buffer, int maxlen, const char[] attackerName, const char[] victimName, int bonusPoints) {
-	int previousLanguage;
-	buffer[0] = '\0';
-	if (!BB_BeginClientTranslation(client, previousLanguage)) return;
-	FormatEx(buffer, maxlen, "%T", "RevengeGlobal", client, attackerName, victimName, bonusPoints);
-	BB_EndClientTranslation(client, previousLanguage);
-}
-
-void FormatRankMeKillStreakName(int client, const char[] streakPhrase, char[] buffer, int maxlen) {
-	int previousLanguage;
-	buffer[0] = '\0';
-	if (!BB_BeginClientTranslation(client, previousLanguage)) return;
-	FormatEx(buffer, maxlen, "%T", streakPhrase, client);
-	BB_EndClientTranslation(client, previousLanguage);
-}
-
-void FormatRankMeKillStreakGlobalMessage(int client, char[] buffer, int maxlen, const char[] attackerName, int score, const char[] streakPhrase, int bonusPoints) {
-	int previousLanguage;
-	buffer[0] = '\0';
-	if (!BB_BeginClientTranslation(client, previousLanguage)) return;
-	char streakName[64];
-	FormatRankMeKillStreakName(client, streakPhrase, streakName, sizeof(streakName));
-	FormatEx(buffer, maxlen, "%T", "KillStreakGlobal", client, attackerName, score, streakName, bonusPoints);
-	BB_EndClientTranslation(client, previousLanguage);
-}
-
 public void OnPluginEnd() {
-	if (!g_bEnabled)
+	if (!g_bEnabled || g_hStatsDb == INVALID_HANDLE)
 		return;
-	SQL_LockDatabase(g_hStatsDb);
 	for (int client = 1; client <= MaxClients; client++) {
-		if (IsClientInGame(client)) {
-			if (!g_bRankBots && (!IsValidClient(client) || IsFakeClient(client)))
-				continue;
-
+		if (CanSaveRankMePlayer(client)) {
 			char query[4000];
 			char query2[4000];
 			BuildSaveQueries(client, query, sizeof(query), query2, sizeof(query2));
 
 			LogMessage(query);
 			LogMessage(query2);
+			SQL_LockDatabase(g_hStatsDb);
 			SQL_FastQuery(g_hStatsDb, query);
 			SQL_FastQuery(g_hStatsDb, query2);
+			SQL_UnlockDatabase(g_hStatsDb);
 
 			Action fResult;
 			Call_StartForward(g_fwdOnPlayerSaved);
@@ -746,7 +636,6 @@ public void OnPluginEnd() {
 			}
 		}
 	}
-	SQL_UnlockDatabase(g_hStatsDb);
 }
 
 public int GetWeaponNum(char[] weaponname) 
@@ -758,240 +647,106 @@ public int GetWeaponNum(char[] weaponname)
 	return 44;
 }
 
-public void Event_VipEscaped(Handle event, const char[] name, bool dontBroadcast) {
+public void Event_VipEscaped(Handle event, const char[] name, bool dontBroadcast)
+{
 	if (!ShouldGatherRankStats())
 		return;
+
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
-	
-	for (int i = 1; i <= MaxClients; i++) {
-		
-		if (IsClientInGame(i) && GetClientTeam(i) == CT) {
-			g_aStats[i].SCORE += g_PointsVipEscapedTeam;
-			g_aSession[i].SCORE += g_PointsVipEscapedTeam;
-			
-		}
-		
-	}
+	if (!IsRankMeClient(client))
+		return;
+
 	g_aStats[client].VIP_PLAYED++;
 	g_aSession[client].VIP_PLAYED++;
 	g_aStats[client].VIP_ESCAPED++;
 	g_aSession[client].VIP_ESCAPED++;
-	g_aStats[client].SCORE += g_PointsVipEscapedPlayer;
-	g_aSession[client].SCORE += g_PointsVipEscapedPlayer;
-	
-	if (!g_bChatChange)
-		return;
-	for (int i = 1; i <= MaxClients; i++)
-	if (IsClientInGame(i))
-		if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "CT_VIPEscaped", i, g_PointsVipEscapedTeam);
-	if (client != 0 && (g_bRankBots || !IsFakeClient(client)))
-		for (int i = 1; i <= MaxClients; i++)
-	if (IsClientInGame(i))
-		if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "VIPEscaped", i, g_aClientName[client], g_aStats[client].SCORE, g_PointsVipEscapedTeam + g_PointsVipEscapedPlayer);
 }
 
-public void Event_VipKilled(Handle event, const char[] name, bool dontBroadcast) {
+public void Event_VipKilled(Handle event, const char[] name, bool dontBroadcast)
+{
 	if (!ShouldGatherRankStats())
 		return;
+
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
 	int killer = GetClientOfUserId(GetEventInt(event, "attacker"));
-	
-	for (int i = 1; i <= MaxClients; i++) {
-		
-		if (IsClientInGame(i) && GetClientTeam(i) == TR) {
-			g_aStats[i].SCORE += g_PointsVipKilledTeam;
-			g_aSession[i].SCORE += g_PointsVipKilledTeam;
-			
-		}
-		
+	if (IsRankMeClient(client)) {
+		g_aStats[client].VIP_PLAYED++;
+		g_aSession[client].VIP_PLAYED++;
 	}
-	g_aStats[client].VIP_PLAYED++;
-	g_aSession[client].VIP_PLAYED++;
-	if (killer != 0)
-	{
+	if (IsRankMeClient(killer)) {
 		g_aStats[killer].VIP_KILLED++;
 		g_aSession[killer].VIP_KILLED++;
-		g_aStats[killer].SCORE += g_PointsVipKilledPlayer;
-		g_aSession[killer].SCORE += g_PointsVipKilledPlayer;
 	}
-	
-	if (!g_bChatChange)
-		return;
-	for (int i = 1; i <= MaxClients; i++)
-	if (IsClientInGame(i))
-		if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "TR_VIPKilled", i, g_PointsVipKilledTeam);
-	if (killer != 0 && (g_bRankBots || !IsFakeClient(killer)))
-		for (int i = 1; i <= MaxClients; i++)
-	if (IsClientInGame(i))
-		if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "VIPKilled", i, g_aClientName[killer], g_aStats[killer].SCORE, g_PointsVipKilledTeam + g_PointsVipKilledPlayer);
 }
 
-public void Event_HostageRescued(Handle event, const char[] name, bool dontBroadcast) {
+public void Event_HostageRescued(Handle event, const char[] name, bool dontBroadcast)
+{
 	if (!ShouldGatherRankStats())
 		return;
+
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
-	
-	
-	for (int i = 1; i <= MaxClients; i++) {
-		
-		if (IsClientInGame(i) && GetClientTeam(i) == CT) {
-			g_aStats[i].SCORE += g_PointsHostageRescTeam;
-			g_aSession[i].SCORE += g_PointsHostageRescTeam;
-			
-		}
-		
-	}
-	g_aSession[client].HOSTAGES_RESCUED++;
+	if (!IsRankMeClient(client))
+		return;
+
 	g_aStats[client].HOSTAGES_RESCUED++;
-	g_aStats[client].SCORE += g_PointsHostageRescPlayer;
-	g_aSession[client].SCORE += g_PointsHostageRescPlayer;
-	
-	if (!g_bChatChange)
-		return;
-	if (g_PointsHostageRescTeam > 0)
-		for (int i = 1; i <= MaxClients; i++)
-	if (IsClientInGame(i))
-		if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "CT_Hostage", i, g_PointsHostageRescTeam);
-	
-	if (g_PointsHostageRescPlayer > 0 && client != 0 && (g_bRankBots || !IsFakeClient(client)))
-		for (int i = 1; i <= MaxClients; i++)
-	if (IsClientInGame(i))
-		if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "Hostage", i, g_aClientName[client], g_aStats[client].SCORE, g_PointsHostageRescPlayer + g_PointsHostageRescTeam);
-	
+	g_aSession[client].HOSTAGES_RESCUED++;
 }
 
-public void Event_RoundMVP(Handle event, const char[] name, bool dontBroadcast) {
+public void Event_RoundMVP(Handle event, const char[] name, bool dontBroadcast)
+{
 	if (!ShouldGatherRankStats())
 		return;
-	
+
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
-	if (!IsClientInGame(client))
+	if (!IsRankMeClient(client))
 		return;
-	int team = GetClientTeam(client);
-	
-	if (((team == 2 && g_PointsMvpTr > 0) || (team == 3 && g_PointsMvpCt > 0)) && client != 0 && (g_bRankBots || !IsFakeClient(client))) {
-		
-		if (team == 2) {
-			
-			g_aStats[client].SCORE += g_PointsMvpTr;
-			g_aSession[client].SCORE += g_PointsMvpTr;
-			for (int i = 1; i <= MaxClients; i++)
-			if (IsClientInGame(i))
-				if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "MVP", i, g_aClientName[client], g_aStats[client].SCORE, g_PointsMvpTr);
-			
-		} else {
-			
-			g_aStats[client].SCORE += g_PointsMvpCt;
-			g_aSession[client].SCORE += g_PointsMvpCt;
-			for (int i = 1; i <= MaxClients; i++)
-			if (IsClientInGame(i))
-				if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "MVP", i, g_aClientName[client], g_aStats[client].SCORE, g_PointsMvpCt);
-		}
-	}
+
 	g_aStats[client].MVP++;
 	g_aSession[client].MVP++;
 }
-public void Event_RoundEnd(Handle event, const char[] name, bool dontBroadcast) {
+
+public void Event_RoundEnd(Handle event, const char[] name, bool dontBroadcast)
+{
 	if (!ShouldGatherRankStats())
 		return;
-	int i;
-	int Winner = GetEventInt(event, "winner");
-	bool announced = false;
-	for (i = 1; i <= MaxClients; i++)
-	{
-		if (IsClientInGame(i) && (g_bRankBots || !IsFakeClient(i))) {
-			if (Winner == TR) {
-				if(GetClientTeam(i) == TR){
-					g_aSession[i].TR_WIN++;
-					g_aStats[i].TR_WIN++;
-					if (g_PointsRoundWin[TR] > 0) {
-						g_aSession[i].SCORE += g_PointsRoundWin[TR];
-						g_aStats[i].SCORE += g_PointsRoundWin[TR];
-						if (!announced && g_bChatChange) {
-							for (int j = 1; j <= MaxClients; j++)
-							if (IsClientInGame(j))
-								if(!hidechat[j]) RankMePrintToChat(j, "%T %T", "DefaultChatPrefix", j, "TR_Round", j, g_PointsRoundWin[TR]);
-						}
-					}
-				}
-				else if(GetClientTeam(i) == CT){
-					if (g_PointsRoundLose[CT] > 0) {
-						ApplyScoreLoss(i, g_PointsRoundLose[CT]);
 
-						if (!announced && g_bChatChange) {
-							for (int j = 1; j <= MaxClients; j++)
-							if (IsClientInGame(j))
-								if(!hidechat[j]) RankMePrintToChat(j, "%T %T", "DefaultChatPrefix", j, "CT_Round_Lose", j, g_PointsRoundLose[CT]);
-						}
-						
-					}
-				}
-				announced = true;
-			} else if (Winner == CT) {
-				if(GetClientTeam(i) == CT){
-					g_aSession[i].CT_WIN++;
-					g_aStats[i].CT_WIN++;
-					if (g_PointsRoundWin[CT] > 0) {
-						g_aSession[i].SCORE += g_PointsRoundWin[CT];
-						g_aStats[i].SCORE += g_PointsRoundWin[CT];
-						if (!announced && g_bChatChange) {
-							for (int j = 1; j <= MaxClients; j++)
-							if (IsClientInGame(j))
-								if(!hidechat[j]) RankMePrintToChat(j, "%T %T", "DefaultChatPrefix", j, "CT_Round", j, g_PointsRoundWin[CT]);
-						}
-					}
-				}
-				else if(GetClientTeam(i) == TR){
-					if (g_PointsRoundLose[TR] > 0) {
-						ApplyScoreLoss(i, g_PointsRoundLose[TR]);
+	int winner = GetEventInt(event, "winner");
+	for (int client = 1; client <= MaxClients; client++) {
+		if (!IsRankMeClient(client))
+			continue;
 
-						if (!announced && g_bChatChange) {
-							for (int j = 1; j <= MaxClients; j++)
-							if (IsClientInGame(j))
-								if(!hidechat[j]) RankMePrintToChat(j, "%T %T", "DefaultChatPrefix", j, "TR_Round_Lose", j, g_PointsRoundLose[TR]);
-						}
-					}
-				}
-				announced = true;
-			}
-			SalvarPlayer(i);
+		int team = GetClientTeam(client);
+		if (team == winner && team == TR) {
+			g_aStats[client].TR_WIN++;
+			g_aSession[client].TR_WIN++;
+		} else if (team == winner && team == CT) {
+			g_aStats[client].CT_WIN++;
+			g_aSession[client].CT_WIN++;
 		}
+		SalvarPlayer(client);
 	}
-	
+
 	DumpDB();
 }
-
-
-public void EventPlayerSpawn(Handle event, const char[] name, bool dontBroadcast)
-{
-}
-
 
 public void Event_RoundStart(Handle event, const char[] name, bool dontBroadcast)
 {
 	if (!ShouldGatherRankStats())
 		return;
-		
-	firstblood = false;
-	
-	int i;
-	for(i=1;i<=MaxClients;i++)
-	{
-		ResetPlayerCombatData(i);
 
-		if (!IsClientInGame(i))
+	firstblood = false;
+	g_iRankMeBombPlanterSerial = 0;
+	for (int client = 1; client <= MaxClients; client++) {
+		if (!IsRankMeClient(client))
 			continue;
 
-		int team = GetClientTeam(i);
-		if (team == TR) 
-		{
-			g_aStats[i].ROUNDS_TR++;
-			g_aSession[i].ROUNDS_TR++;
-		} 
-		else if (team == CT) 
-		{
-			g_aStats[i].ROUNDS_CT++;
-			g_aSession[i].ROUNDS_CT++;
+		int team = GetClientTeam(client);
+		if (team == TR) {
+			g_aStats[client].ROUNDS_TR++;
+			g_aSession[client].ROUNDS_TR++;
+		} else if (team == CT) {
+			g_aStats[client].ROUNDS_CT++;
+			g_aSession[client].ROUNDS_CT++;
 		}
 	}
 }
@@ -1000,428 +755,150 @@ public void Event_BombPlanted(Handle event, const char[] name, bool dontBroadcas
 {
 	if (!ShouldGatherRankStats())
 		return;
-	
+
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
-	
-	g_C4PlantedBy = client;
-	
-	for (int i = 1; i <= MaxClients; i++) {
-		
-		if (IsClientInGame(i) && GetClientTeam(i) == TR) {
-			g_aStats[i].SCORE += g_PointsBombPlantedTeam;
-			g_aSession[i].SCORE += g_PointsBombPlantedTeam;
-			
-		}
-		
-	}
+	if (!IsRankMeClient(client))
+		return;
+
+	g_iRankMeBombPlanterSerial = GetClientSerial(client);
 	g_aStats[client].C4_PLANTED++;
 	g_aSession[client].C4_PLANTED++;
-	g_aStats[client].SCORE += g_PointsBombPlantedPlayer;
-	g_aSession[client].SCORE += g_PointsBombPlantedPlayer;
-	
-	strcopy(g_sC4PlantedByName, sizeof(g_sC4PlantedByName), g_aClientName[client]);
-	if (!g_bChatChange)
-		return;
-	if (g_PointsBombPlantedTeam > 0)
-		for (int i = 1; i <= MaxClients; i++)
-	if (IsClientInGame(i))
-		if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "TR_Planting", i, g_PointsBombPlantedTeam);
-	if (g_PointsBombPlantedPlayer > 0 && client != 0 && (g_bRankBots || !IsFakeClient(client)))
-		for (int i = 1; i <= MaxClients; i++)
-	if (IsClientInGame(i))
-		if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "Planting", i, g_aClientName[client], g_aStats[client].SCORE, g_PointsBombPlantedTeam + g_PointsBombPlantedPlayer);
-	
 }
 
 public void Event_BombDefused(Handle event, const char[] name, bool dontBroadcast)
 {
 	if (!ShouldGatherRankStats())
 		return;
+
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
-	
-	for (int i = 1; i <= MaxClients; i++) {
-		
-		if (IsClientInGame(i) && GetClientTeam(i) == CT) {
-			g_aStats[i].SCORE += g_PointsBombDefusedTeam;
-			g_aSession[i].SCORE += g_PointsBombDefusedTeam;
-			
-		}
-		
-	}
+	if (!IsRankMeClient(client))
+		return;
+
 	g_aStats[client].C4_DEFUSED++;
 	g_aSession[client].C4_DEFUSED++;
-	g_aStats[client].SCORE += g_PointsBombDefusedPlayer;
-	g_aSession[client].SCORE += g_PointsBombDefusedPlayer;
-	
-	if (!g_bChatChange)
-		return;
-	if (g_PointsBombDefusedTeam > 0)
-		for (int i = 1; i <= MaxClients; i++)
-	if (IsClientInGame(i))
-		if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "CT_Defusing", i, g_PointsBombDefusedTeam);
-	if (g_PointsBombDefusedPlayer > 0 && client != 0 && (g_bRankBots || !IsFakeClient(client)))
-		for (int i = 1; i <= MaxClients; i++)
-	if (IsClientInGame(i))
-		if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "Defusing", i, g_aClientName[client], g_aStats[client].SCORE, g_PointsBombDefusedTeam + g_PointsBombDefusedPlayer);
 }
 
 public void Event_BombExploded(Handle event, const char[] name, bool dontBroadcast)
 {
 	if (!ShouldGatherRankStats())
 		return;
-		
-	int client = g_C4PlantedBy;
-	
-	if (!g_bRankBots && (!IsValidClient(client) || IsFakeClient(client)))
+
+	int client = GetClientFromSerial(g_iRankMeBombPlanterSerial);
+	if (!IsRankMeClient(client))
 		return;
-		
-	for (int i = 1; i <= MaxClients; i++) {
-		
-		if (IsClientInGame(i) && GetClientTeam(i) == TR) {
-			g_aStats[i].SCORE += g_PointsBombExplodeTeam;
-			g_aSession[i].SCORE += g_PointsBombExplodeTeam;
-			
-		}
-		
-	}
+
 	g_aStats[client].C4_EXPLODED++;
 	g_aSession[client].C4_EXPLODED++;
-	g_aStats[client].SCORE += g_PointsBombExplodePlayer;
-	g_aSession[client].SCORE += g_PointsBombExplodePlayer;
-	
-	if (!g_bChatChange)
-		return;
-	if (g_PointsBombExplodeTeam > 0)
-		for (int i = 1; i <= MaxClients; i++)
-	if (IsClientInGame(i))
-		if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "TR_Exploding", i, g_PointsBombExplodeTeam);
-	if (g_PointsBombExplodePlayer > 0 && client != 0 && (g_bRankBots || !IsFakeClient(client)))
-		for (int i = 1; i <= MaxClients; i++)
-	if (IsClientInGame(i))
-		if(!hidechat[i]) RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "Exploding", i, g_sC4PlantedByName, g_aStats[client].SCORE, g_PointsBombExplodeTeam + g_PointsBombExplodePlayer);
 }
 
-public void Event_BombPickup(Handle event, const char[] name, bool dontBroadcast)
+public void EventPlayerDeath(Handle event, const char[] name, bool dontBroadcast)
 {
 	if (!ShouldGatherRankStats())
 		return;
-	
-	int client = GetClientOfUserId(GetEventInt(event, "userid"));
-	
-	g_aStats[client].SCORE += g_PointsBombPickup;
-	g_aSession[client].SCORE += g_PointsBombPickup;
-	
-	if (!g_bChatChange)
-		return;
-	if (g_PointsBombPickup > 0)
-		if(!hidechat[client])	RankMePrintToChat(client, "%T %T", "DefaultChatPrefix", client, "BombPickup", client, g_aClientName[client], g_aStats[client].SCORE, g_PointsBombPickup);
-	
-}
 
-public void Event_BombDropped(Handle event, const char[] name, bool dontBroadcast)
-{
-	if (!ShouldGatherRankStats())
-		return;
-	
-	int client = GetClientOfUserId(GetEventInt(event, "userid"));
-	if (client == 0)
-		return;
-	
-	ApplyScoreLoss(client, g_PointsBombDropped);
-	
-	if (!g_bChatChange)
-		return;
-	if (g_PointsBombDropped > 0 && client != 0)
-		if(!hidechat[client])	RankMePrintToChat(client, "%T %T", "DefaultChatPrefix", client, "BombDropped", client, g_aClientName[client], g_aStats[client].SCORE, g_PointsBombDropped);
-	
-}
-
-public void EventPlayerDeath(Handle event, const char [] name, bool dontBroadcast)
-// ----------------------------------------------------------------------------
-{
-	if (!ShouldGatherRankStats())
-		return;
-	
 	int victim = GetClientOfUserId(GetEventInt(event, "userid"));
 	int attacker = GetClientOfUserId(GetEventInt(event, "attacker"));
-	int assist = GetClientOfUserId(GetEventInt(event, "assister"));
-	
-	char weapon[64];
-	GetEventString(event, "weapon", weapon, sizeof(weapon));
-	ReplaceString(weapon, sizeof(weapon), "weapon_", "");
-
-	if (!g_bRankBots && attacker != 0 && (IsFakeClient(victim) || IsFakeClient(attacker)))
+	if (!IsRankMeClient(victim) || (attacker != 0 && !IsRankMeClient(attacker)))
 		return;
-	
-	if (victim == attacker || attacker == 0) {
+
+	int victimTeam = GetClientTeam(victim);
+	if (attacker == victim || attacker == 0) {
 		g_aStats[victim].SUICIDES++;
 		g_aSession[victim].SUICIDES++;
-		ApplyScoreLoss(victim, g_PointsLoseSuicide);
-		
-		if (g_PointsLoseSuicide > 0 && g_bChatChange) {
-			if(!hidechat[victim])	RankMePrintToChat(victim, "%T %T", "DefaultChatPrefix", victim, "LostSuicide", victim, g_aClientName[victim], g_aStats[victim].SCORE, g_PointsLoseSuicide);
-		}
-		
-	} 
-	else if (!g_bFfa && (GetClientTeam(victim) == GetClientTeam(attacker))) {
-		if (attacker < MAXPLAYERS) {
-			g_aStats[attacker].TK++;
-			g_aSession[attacker].TK++;
-			ApplyScoreLoss(attacker, g_PointsLoseTk);
-		
-			if (g_PointsLoseTk > 0 && g_bChatChange) {
-				if(!hidechat[victim])	RankMePrintToChat(victim, "%T %T", "DefaultChatPrefix", victim, "LostTK", victim, g_aClientName[attacker], g_aStats[attacker].SCORE, g_PointsLoseTk, g_aClientName[victim]);
-				if(!hidechat[attacker])	RankMePrintToChat(attacker, "%T %T", "DefaultChatPrefix", attacker, "LostTK", attacker, g_aClientName[attacker], g_aStats[attacker].SCORE, g_PointsLoseTk, g_aClientName[victim]);
-			}
-		}
-	} 
-	else {
-		int team = GetClientTeam(attacker);
-		bool headshot = GetEventBool(event, "headshot");
-		bool attackerblind = GetEventBool(event, "attackerblind");
-		bool thrusmoke = GetEventBool(event, "thrusmoke");
-		int penetrated = GetEventInt(event, "penetrated");
-		
-		/* knife */
-		if (StrContains(weapon, "knife") != -1 ||  
-			StrEqual(weapon, "bayonet") ||
-			StrEqual(weapon, "melee") || 
-			StrEqual(weapon, "axe") || 
-			StrEqual(weapon, "hammer") || 
-			StrEqual(weapon, "spanner") ||
-			StrEqual(weapon, "fists"))		weapon = "knife";
-		
-		/* breachcharge has projectile */
-		if (StrContains(weapon, "breachcharge") != -1) weapon = "breachcharge";
-		
-		/* firebomb = molotov */
-		if (StrEqual(weapon, "firebomb")) weapon = "molotov";
-		
-		/* diversion = decoy, and decoy has projectile */
-		if (StrContains(weapon, "diversion") != -1 || StrContains(weapon, "decoy") != -1) weapon = "decoy";
-		
-		int score_dif = CalculateScoreDifference(attacker, victim, team);
-		ApplyWeaponMultipliers(weapon, score_dif);
-		if (g_bUseEloSystem)
-			score_dif = ValidateEloChange(attacker, score_dif);
-		
+	} else if (!g_bFfa && victimTeam == GetClientTeam(attacker)) {
+		g_aStats[attacker].TK++;
+		g_aSession[attacker].TK++;
+	} else {
 		g_aStats[victim].DEATHS++;
 		g_aSession[victim].DEATHS++;
-		if (attacker < MAXPLAYERS) {
-			g_aStats[attacker].KILLS++;
-			g_aSession[attacker].KILLS++;
-		}
-		if (g_bPointsLoseRoundCeil)
-		{
-			int score_loss = CalculateScoreLoss(victim, RoundToCeil(score_dif * g_fPercentPointsLose));
-			ApplyScoreLoss(victim, score_loss);
-		}
-		else
-		{
-			int score_loss = CalculateScoreLoss(victim, RoundToFloor(score_dif * g_fPercentPointsLose));
-			ApplyScoreLoss(victim, score_loss);
-		}
-		if (attacker < MAXPLAYERS) {
-			g_aStats[attacker].SCORE += score_dif;
-			g_aSession[attacker].SCORE += score_dif;
-			int num = GetWeaponNum(weapon); 
-			if (num < 42) g_aWeapons[attacker].AddKill(num);
-			UpdateKillRecords(attacker, victim);
-			if (g_bUseEloSystem)
-			{
-				g_iPlayerElo[attacker] = g_aStats[attacker].SCORE;
-				g_iPlayerElo[victim] = g_aStats[victim].SCORE;
-				ProcessRevengeAndStreakBonuses(attacker, victim);
-			}
-		}
-		
-		if (g_MinimalKills == 0 || (g_aStats[victim].KILLS >= g_MinimalKills && g_aStats[attacker].KILLS >= g_MinimalKills)) {
-			if (g_bChatChange) {
-				//PrintToServer("%s %T",MSG,"Killing",g_aClientName[attacker],g_aStats[attacker].SCORE,score_dif,g_aClientName[victim],g_aStats[victim].SCORE);
-				if(!hidechat[victim])	
-				{
-					RankMePrintToChat(victim, "%T %T", "DefaultChatPrefix", victim, "Killing", victim, g_aClientName[attacker], g_aStats[attacker].SCORE, score_dif, g_aClientName[victim], g_aStats[victim].SCORE);
-				}
-				if (attacker < MAXPLAYERS)
-				{
-					if(!hidechat[attacker])
-					{
-						RankMePrintToChat(attacker, "%T %T", "DefaultChatPrefix", attacker, "Killing", attacker, g_aClientName[attacker], g_aStats[attacker].SCORE, score_dif, g_aClientName[victim], g_aStats[victim].SCORE);
-					}
-				}
-			}
-		} else {
-			if (g_aStats[victim].KILLS < g_MinimalKills && g_aStats[attacker].KILLS < g_MinimalKills) {
-				if (g_bChatChange) {
-					if(!hidechat[victim])	RankMePrintToChat(victim, "%T %T", "DefaultChatPrefix", victim, "KillingBothNotRanked", victim, g_aClientName[attacker], g_aStats[attacker].SCORE, score_dif, g_aClientName[victim], g_aStats[victim].SCORE, g_aStats[attacker].KILLS, g_MinimalKills, g_aStats[victim].KILLS, g_MinimalKills);
-					if (attacker < MAXPLAYERS)
-						if(!hidechat[attacker])	RankMePrintToChat(attacker, "%T %T", "DefaultChatPrefix", attacker, "KillingBothNotRanked", attacker, g_aClientName[attacker], g_aStats[attacker].SCORE, score_dif, g_aClientName[victim], g_aStats[victim].SCORE, g_aStats[attacker].KILLS, g_MinimalKills, g_aStats[victim].KILLS, g_MinimalKills);
-				}
-			} else if (g_aStats[victim].KILLS < g_MinimalKills) {
-				if (g_bChatChange) {
-					if(!hidechat[victim])	RankMePrintToChat(victim, "%T %T", "DefaultChatPrefix", victim, "KillingVictimNotRanked", victim, g_aClientName[attacker], g_aStats[attacker].SCORE, score_dif, g_aClientName[victim], g_aStats[victim].SCORE, g_aStats[victim].KILLS, g_MinimalKills);
-					if (attacker < MAXPLAYERS)
-						if(!hidechat[attacker])	RankMePrintToChat(attacker, "%T %T", "DefaultChatPrefix", attacker, "KillingVictimNotRanked", attacker, g_aClientName[attacker], g_aStats[attacker].SCORE, score_dif, g_aClientName[victim], g_aStats[victim].SCORE, g_aStats[victim].KILLS, g_MinimalKills);
-				}
-			} else {
-				if (g_bChatChange) {
-					if(!hidechat[victim])	RankMePrintToChat(victim, "%T %T", "DefaultChatPrefix", victim, "KillingKillerNotRanked", victim, g_aClientName[attacker], g_aStats[attacker].SCORE, score_dif, g_aClientName[victim], g_aStats[victim].SCORE, g_aStats[attacker].KILLS, g_MinimalKills);
-					if (attacker < MAXPLAYERS)
-						if(!hidechat[attacker])	RankMePrintToChat(attacker, "%T %T", "DefaultChatPrefix", attacker, "KillingKillerNotRanked", attacker, g_aClientName[attacker], g_aStats[attacker].SCORE, score_dif, g_aClientName[victim], g_aStats[victim].SCORE, g_aStats[attacker].KILLS, g_MinimalKills);
-				}
-			}
-		}
+		g_aStats[attacker].KILLS++;
+		g_aSession[attacker].KILLS++;
 
-		/* Headshot */
-		if (headshot && attacker < MAXPLAYERS) {
+		int matchVictim = FindRankMeMatchPlayer(victim);
+		if (matchVictim >= 0)
+			g_RankMeMatchPlayers[matchVictim].deaths++;
+		int matchAttacker = FindRankMeMatchPlayer(attacker);
+		if (matchAttacker >= 0)
+			g_RankMeMatchPlayers[matchAttacker].kills++;
+
+		char weapon[64];
+		GetEventString(event, "weapon", weapon, sizeof(weapon));
+		ReplaceString(weapon, sizeof(weapon), "weapon_", "");
+		if (StrContains(weapon, "knife") != -1 || StrEqual(weapon, "bayonet") || StrEqual(weapon, "melee")
+			|| StrEqual(weapon, "axe") || StrEqual(weapon, "hammer") || StrEqual(weapon, "spanner") || StrEqual(weapon, "fists"))
+			weapon = "knife";
+		else if (StrContains(weapon, "breachcharge") != -1)
+			weapon = "breachcharge";
+		else if (StrEqual(weapon, "firebomb"))
+			weapon = "molotov";
+		else if (StrContains(weapon, "diversion") != -1 || StrContains(weapon, "decoy") != -1)
+			weapon = "decoy";
+
+		int weaponIndex = GetWeaponNum(weapon);
+		if (weaponIndex < 42)
+			g_aWeapons[attacker].AddKill(weaponIndex);
+
+		if (GetEventBool(event, "headshot")) {
 			g_aStats[attacker].HEADSHOTS++;
 			g_aSession[attacker].HEADSHOTS++;
-			g_aStats[attacker].SCORE += g_PointsHs;
-			g_aSession[attacker].SCORE += g_PointsHs;
-			if (g_bChatChange && g_PointsHs > 0)
-				if(!hidechat[attacker])	RankMePrintToChat(attacker, "%T %T", "DefaultChatPrefix", attacker, "Headshot", attacker, g_aClientName[attacker], g_aStats[attacker].SCORE, g_PointsHs);
 		}
-
-		if (attackerblind) {
+		if (GetEventBool(event, "attackerblind")) {
 			g_aStats[attacker].BLIND++;
 			g_aSession[attacker].BLIND++;
-			g_aStats[attacker].SCORE += g_PointsBlind;
-			g_aSession[attacker].SCORE += g_PointsBlind;
-			if (g_bChatChange && g_PointsBlind > 0)
-				if(!hidechat[attacker])	RankMePrintToChat(attacker, "%T %T", "DefaultChatPrefix", attacker, "Flashed Kill", attacker, g_aClientName[attacker], g_aStats[attacker].SCORE, g_PointsBlind);
 		}
-
-		if (thrusmoke) {
+		if (GetEventBool(event, "thrusmoke")) {
 			g_aStats[attacker].SMOKE++;
 			g_aSession[attacker].SMOKE++;
-			g_aStats[attacker].SCORE += g_PointsSmoke;
-			g_aSession[attacker].SCORE += g_PointsSmoke;
-			if (g_bChatChange && g_PointsSmoke > 0)
-				if(!hidechat[attacker])	RankMePrintToChat(attacker, "%T %T", "DefaultChatPrefix", attacker, "Thru Smoke", attacker, g_aClientName[attacker], g_aStats[attacker].SCORE, g_PointsSmoke);
 		}
-
-		if(penetrated > 0) {
+		if (GetEventInt(event, "penetrated") > 0) {
 			g_aStats[attacker].WALL++;
 			g_aSession[attacker].WALL++;
-			g_aStats[attacker].SCORE += g_PointsWall;
-			g_aSession[attacker].SCORE += g_PointsWall;
-			if (g_bChatChange && g_PointsWall > 0)
-				if(!hidechat[attacker])	RankMePrintToChat(attacker, "%T %T", "DefaultChatPrefix", attacker, "Wallbang", attacker, g_aClientName[attacker], g_aStats[attacker].SCORE, g_PointsWall);
+		}
+		if (!firstblood) {
+			g_aStats[attacker].FB++;
+			g_aSession[attacker].FB++;
+			firstblood = true;
 		}
 
-		/* First blood */
-		if (!firstblood && attacker < MAXPLAYERS) {
-			
-			g_aStats[attacker].SCORE += g_PointsFb;
-			g_aSession[attacker].SCORE += g_PointsFb;
-			
-			g_aStats[attacker].FB ++;
-			g_aSession[attacker].FB ++;
-			if (g_bChatChange && g_PointsFb > 0)
-				if(!hidechat[attacker])	RankMePrintToChat(attacker, "%T %T", "DefaultChatPrefix", attacker, "First Blood", attacker, g_aClientName[attacker], g_aStats[attacker].SCORE, g_PointsFb);
-			if (g_bAnnounceFirstBloodGlobal && IsClientInGame(attacker) && IsClientInGame(victim))
-			{
-				for (int i = 1; i <= MaxClients; i++)
-				{
-					if (IsClientInGame(i) && !IsFakeClient(i) && !CSkipList[i])
-					{
-						char message[256];
-						FormatRankMeFirstBloodGlobalMessage(i, message, sizeof(message), g_aClientName[attacker], g_aClientName[victim], g_PointsFb);
-						RankMePrintToChat(i, "%T %s", "DefaultChatPrefix", i, message);
-					}
-					
-					CSkipList[i] = false;
-				}
-			}
-		}
-		
-		/* No scope */
-		if( attacker < MAXPLAYERS && ((StrContains(weapon, "awp") != -1 || StrContains(weapon, "ssg08") != -1) || (g_bNSAllSnipers && (StrContains(weapon, "g3sg1") != -1 || StrContains(weapon, "scar20") != -1))) && (GetEntProp(attacker, Prop_Data, "m_iFOV") <= 0 || GetEntProp(attacker, Prop_Data, "m_iFOV") == GetEntProp(attacker, Prop_Data, "m_iDefaultFOV")))
-		{
-			g_aStats[attacker].SCORE+= g_PointsNS;
-			g_aSession[attacker].SCORE+= g_PointsNS;
-			g_aStats[attacker].NS++;
-			g_aSession[attacker].NS++;
-			
-			float fNSD = Math_UnitsToMeters(Entity_GetDistance(victim, attacker));	
-			
-			// stats are int, so we change it from m to cm
-			int iNSD = RoundToFloor(fNSD * 100);
-			if(iNSD > g_aStats[attacker].NSD) g_aStats[attacker].NSD = iNSD;
-			if(iNSD > g_aSession[attacker].NSD) g_aSession[attacker].NSD = iNSD;
-			
-			if(g_bChatChange && g_PointsNS > 0){
-				if(!hidechat[attacker])	
-				{
-					RankMePrintToChat(attacker, "%T %T", "DefaultChatPrefix", attacker, "No Scope", attacker, g_aClientName[attacker], g_aStats[attacker].SCORE, g_PointsNS, g_aClientName[victim], weapon, fNSD);
-				}
+		bool sniper = StrContains(weapon, "awp") != -1 || StrContains(weapon, "ssg08") != -1
+			|| (g_bNSAllSnipers && (StrContains(weapon, "g3sg1") != -1 || StrContains(weapon, "scar20") != -1));
+		if (sniper) {
+			int fov = GetEntProp(attacker, Prop_Data, "m_iFOV");
+			if (fov <= 0 || fov == GetEntProp(attacker, Prop_Data, "m_iDefaultFOV")) {
+				g_aStats[attacker].NS++;
+				g_aSession[attacker].NS++;
+				int distance = RoundToFloor(Math_UnitsToMeters(Entity_GetDistance(victim, attacker)) * 100);
+				if (distance > g_aStats[attacker].NSD)
+					g_aStats[attacker].NSD = distance;
+				if (distance > g_aSession[attacker].NSD)
+					g_aSession[attacker].NSD = distance;
 			}
 		}
 
-		if (g_bUseEloSystem && attacker < MAXPLAYERS)
-			g_iPlayerElo[attacker] = g_aStats[attacker].SCORE;
-
-		firstblood = true;
-	}
-			
-	/* Assist */
-	if(assist && attacker < MAXPLAYERS)
-	{
-		bool assistedflash = GetEventBool(event, "assistedflash");
-
-		/* Assist team kill */
-		if(GetClientTeam(victim) == GetClientTeam(assist) && !g_bFfa)
-		{
-			if(assistedflash) {
-				g_aStats[assist].SCORE -= g_PointsAssistTeamFlash;
-				g_aSession[assist].SCORE -= g_PointsAssistTeamFlash;
-				g_aStats[assist].ATF++;
-				g_aSession[assist].ATF++;
-
-				if(g_bChatChange && g_PointsAssistKill > 0){
-					if(!hidechat[assist])	RankMePrintToChat(assist, "%T %T", "DefaultChatPrefix", assist, "AssistTeamFlash", assist, g_aClientName[assist], g_aStats[assist].SCORE, g_PointsAssistTeamFlash, g_aClientName[attacker], g_aClientName[victim]);
-				}
-			}
-			else {
-				g_aStats[assist].SCORE -= g_PointsLoseATk;
-				g_aSession[assist].SCORE -= g_PointsLoseATk;
-				g_aStats[assist].ATK++;
-				g_aSession[assist].ATK++;
-
-				if(g_bChatChange && g_PointsAssistKill > 0){
-					if(!hidechat[assist])	RankMePrintToChat(assist, "%T %T", "DefaultChatPrefix", assist, "AssistTeamKill", assist, g_aClientName[assist], g_aStats[assist].SCORE, g_PointsLoseATk, g_aClientName[attacker], g_aClientName[victim]);
-				}
-			}
-		}
-		/* Assist kill */
-		else
-		{
-			if(assistedflash) {
-				g_aStats[assist].SCORE += g_PointsAssistFlash;
-				g_aSession[assist].SCORE += g_PointsAssistFlash;
-				g_aStats[assist].AF++;
-				g_aSession[assist].AF++;
-
-				if(g_bChatChange && g_PointsAssistKill > 0){
-					if(!hidechat[assist])	RankMePrintToChat(assist, "%T %T", "DefaultChatPrefix", assist, "AssistFlash", assist, g_aClientName[assist], g_aStats[assist].SCORE, g_PointsAssistFlash, g_aClientName[attacker], g_aClientName[victim]);
-				}
-			}
-			else {
-				g_aStats[assist].SCORE+= g_PointsAssistKill;
-				g_aSession[assist].SCORE+= g_PointsAssistKill;
-				g_aStats[assist].ASSISTS++;
-				g_aSession[assist].ASSISTS++;
-				
-				if(g_bChatChange && g_PointsAssistKill > 0){
-					if(!hidechat[assist])	RankMePrintToChat(assist, "%T %T", "DefaultChatPrefix", assist, "AssistKill", assist, g_aClientName[assist], g_aStats[assist].SCORE, g_PointsAssistKill, g_aClientName[attacker], g_aClientName[victim]);
-				}
-			}
-		}
-	}
-	
-	if (attacker < MAXPLAYERS)
 		if (g_aStats[attacker].KILLS == 50)
-		g_TotalPlayers++;
+			g_TotalPlayers++;
+	}
+
+	int assister = GetClientOfUserId(GetEventInt(event, "assister"));
+	if (!IsRankMeClient(assister))
+		return;
+
+	bool flash = GetEventBool(event, "assistedflash");
+	if (!g_bFfa && victimTeam == GetClientTeam(assister)) {
+		if (flash) {
+			g_aStats[assister].ATF++;
+			g_aSession[assister].ATF++;
+		} else {
+			g_aStats[assister].ATK++;
+			g_aSession[assister].ATK++;
+		}
+	} else if (flash) {
+		g_aStats[assister].AF++;
+		g_aSession[assister].AF++;
+	} else {
+		g_aStats[assister].ASSISTS++;
+		g_aSession[assister].ASSISTS++;
+	}
 }
 
 public void EventPlayerHurt(Handle event, const char [] name, bool dontBroadcast)
@@ -1431,7 +908,7 @@ public void EventPlayerHurt(Handle event, const char [] name, bool dontBroadcast
 		return;
 	int victim = GetClientOfUserId(GetEventInt(event, "userid"));
 	int attacker = GetClientOfUserId(GetEventInt(event, "attacker"));
-	if (!g_bRankBots && (attacker == 0 || IsFakeClient(victim) || IsFakeClient(attacker)))
+	if (!IsRankMeClient(attacker) || !IsRankMeClient(victim))
 		return;
 		
 	if (victim != attacker && attacker > 0 && attacker < MAXPLAYERS) {
@@ -1488,7 +965,7 @@ public void EventWeaponFire(Handle event, const char[] name, bool dontBroadcast)
 	if (!ShouldGatherRankStats())
 		return;
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
-	if (!g_bRankBots && (!IsValidClient(client) || IsFakeClient(client)))
+	if (!IsRankMeClient(client))
 		return;
 		
 	// Don't count knife being used neither hegrenade, flashbang and smokegrenade being threw
@@ -1518,20 +995,22 @@ public void EventWeaponFire(Handle event, const char[] name, bool dontBroadcast)
 	g_aSession[client].SHOTS++;
 }
 
+bool CanSaveRankMePlayer(int client)
+{
+	return g_bEnabled && g_hStatsDb != INVALID_HANDLE && OnDB[client] && g_iRankMeRecordId[client] > 0;
+}
+
 public void SalvarPlayer(int client) {
-	if (!ShouldGatherRankStats())
-		return;
-	if (!g_bRankBots && (!IsValidClient(client) || IsFakeClient(client)))
-		return;
-	if (!OnDB[client])
+	if (!CanSaveRankMePlayer(client))
 		return;
 
 	char query[4000];
 	char query2[4000];
 	BuildSaveQueries(client, query, sizeof(query), query2, sizeof(query2));
 
-	SQL_TQuery(g_hStatsDb, SQL_SaveCallback, query, client, DBPrio_High);
-	SQL_TQuery(g_hStatsDb, SQL_SaveCallback, query2, client, DBPrio_High);
+	int serial = GetClientSerial(client);
+	SQL_TQuery(g_hStatsDb, SQL_SaveCallback, query, serial, DBPrio_High);
+	SQL_TQuery(g_hStatsDb, SQL_SaveCallback, query2, serial, DBPrio_High);
 
 	if (DEBUGGING) {
 		PrintToServer(query);
@@ -1542,7 +1021,7 @@ public void SalvarPlayer(int client) {
 }
 
 
-public void SQL_SaveCallback(Handle owner, Handle hndl, const char[] error, any client)
+public void SQL_SaveCallback(Handle owner, Handle hndl, const char[] error, any serial)
 {
 	if (hndl == INVALID_HANDLE)
 	{
@@ -1550,9 +1029,10 @@ public void SQL_SaveCallback(Handle owner, Handle hndl, const char[] error, any 
 		return;
 	}
 	
-	/**
-		Start the forward OnPlayerSaved
-	*/
+	int client = GetClientFromSerial(serial);
+	if (client == 0)
+		return;
+
 	Action fResult;
 	Call_StartForward(g_fwdOnPlayerSaved);
 	Call_PushCell(client);
@@ -1565,227 +1045,268 @@ public void SQL_SaveCallback(Handle owner, Handle hndl, const char[] error, any 
 	
 }
 
-public void OnClientPutInServer(int client) {
+public void OnClientPutInServer(int client)
+{
+	if (!IsRankMeClient(client))
+		return;
 
 	g_bRankMeBotIdentity[client] = IsFakeClient(client);
+	ResetPlayerRuntimeData(client);
 
-	if (!IsFakeClient(client))
-		RefreshRankMeClientLanguage(client);
-	
-	// If the database isn't connected, you can't run SQL_EscapeString.
 	if (g_hStatsDb != INVALID_HANDLE)
 		LoadPlayer(client);
 
-	if (IsFakeClient(client))
-		CreateTimer(1.0, Timer_ReloadBotName, client);
-		
-	// Cookie
+	if (IsRankMeBotIdentity(client)) {
+		CreateTimer(1.0, Timer_ReloadBotName, GetClientSerial(client), TIMER_FLAG_NO_MAPCHANGE);
+	} else {
+		RefreshRankMeClientLanguage(client);
+	}
 	LoadHideChatPreference(client);
+}
 
-	InitializePlayerEloOptimization(client);
+public void OnClientAuthorized(int client, const char[] auth)
+{
+	if (g_hStatsDb != INVALID_HANDLE && IsRankMeClient(client) && !IsFakeClient(client) && g_aClientSteam[client][0] == '\0')
+		LoadPlayer(client);
 }
 
 public void OnClientSettingsChanged(int client) {
 	RefreshRankMeClientLanguage(client);
 }
 
-public void LoadPlayer(int client) {
-	
+void ResetRankMePlayerStats(int client)
+{
 	OnDB[client] = false;
-	ResetPlayerRuntimeData(client);
-	g_iPlayerElo[client] = 0;
-	// stats
+	g_iRankMeRecordId[client] = 0;
 	g_aSession[client].Reset();
 	g_aStats[client].Reset();
-	g_aStats[client].SCORE = g_bUseEloSystem ? g_iEloStartScore : g_PointsStart;
-	g_iPlayerElo[client] = g_aStats[client].SCORE;
-	// weapons
+	g_aStats[client].SCORE = g_PointsStart;
 	g_aWeapons[client].Reset();
-	g_aSession[client].CONNECTED = GetTime();
-	//hitboxes
 	g_aHitBox[client].Reset();
-	
-	char name[MAX_NAME_LENGTH];
-	GetClientName(client, name, sizeof(name));
-	strcopy(g_aClientName[client], MAX_NAME_LENGTH, name);
-	char auth[32];
-	if (IsRankMeBotIdentity(client))
-		strcopy(auth, sizeof(auth), "BOT");
-	else
-		GetClientAuthId(client, AuthId_Steam2, auth, sizeof(auth));
-	strcopy(g_aClientSteam[client], sizeof(g_aClientSteam[]), auth);
-	char ip[32];
-	GetClientIP(client, ip, sizeof(ip));
-	strcopy(g_aClientIp[client], sizeof(g_aClientIp[]), ip);
-	char query[10000];
-	char identityWhere[MAX_NAME_LENGTH * 2 + 32];
-	BuildRankMeIdentityWhere(client, identityWhere, sizeof(identityWhere));
-	FormatEx(query, sizeof(query), g_sSqlRetrieveClient, g_sSQLTable, identityWhere);
-	
-	if (DEBUGGING) {
-		PrintToServer(query);
-		LogError("%s", query);
-	}
-	if (g_hStatsDb != INVALID_HANDLE)
-		SQL_TQuery(g_hStatsDb, SQL_LoadPlayerCallback, query, client);
-	
+	g_aSession[client].CONNECTED = GetTime();
 }
 
-public void SQL_LoadPlayerCallback(Handle owner, Handle hndl, const char[] error, any client)
+void LoadPlayer(int client)
 {
-	if (!g_bRankBots && (!IsValidClient(client) || IsFakeClient(client)))
+	ResetRankMePlayerStats(client);
+	if (IsRankMeBotIdentity(client)) {
+		strcopy(g_aClientSteam[client], sizeof(g_aClientSteam[]), "BOT");
+	} else if (!GetClientAuthId(client, AuthId_Steam2, g_aClientSteam[client], sizeof(g_aClientSteam[]))) {
+		g_aClientSteam[client][0] = '\0';
 		return;
-		
-	if (hndl == INVALID_HANDLE)
-	{
-		LogError("[RankMe] Load Player Fail: %s", error);
+	}
+
+	GetClientName(client, g_aClientName[client], sizeof(g_aClientName[]));
+	GetClientIP(client, g_aClientIp[client], sizeof(g_aClientIp[]));
+	QueueRankMeLoad(client);
+}
+
+DataPack CreateRankMeLoadRequest(int client, bool inserted)
+{
+	DataPack request = new DataPack();
+	request.WriteCell(GetClientSerial(client));
+	request.WriteCell(++g_iRankMeLoadGeneration[client]);
+	int mode = GetRankMeIdentityMode(client);
+	request.WriteCell(mode);
+	if (mode == 1)
+		request.WriteString(g_aClientName[client]);
+	else if (mode == 2)
+		request.WriteString(g_aClientIp[client]);
+	else
+		request.WriteString(g_aClientSteam[client]);
+	request.WriteCell(inserted);
+	return request;
+}
+
+int ReadRankMeLoadRequest(DataPack request, bool &inserted)
+{
+	request.Reset();
+	int client = GetClientFromSerial(request.ReadCell());
+	int generation = request.ReadCell();
+	int mode = request.ReadCell();
+	char requestedIdentity[MAX_NAME_LENGTH];
+	request.ReadString(requestedIdentity, sizeof(requestedIdentity));
+	inserted = request.ReadCell() != 0;
+	delete request;
+
+	if (g_hStatsDb == INVALID_HANDLE || !IsRankMeClient(client)
+		|| generation != g_iRankMeLoadGeneration[client] || mode != GetRankMeIdentityMode(client))
+		return 0;
+
+	char currentIdentity[MAX_NAME_LENGTH];
+	if (mode == 1)
+		GetClientName(client, currentIdentity, sizeof(currentIdentity));
+	else if (mode == 2)
+		GetClientIP(client, currentIdentity, sizeof(currentIdentity));
+	else if (!GetClientAuthId(client, AuthId_Steam2, currentIdentity, sizeof(currentIdentity)))
+		return 0;
+
+	return StrEqual(requestedIdentity, currentIdentity) ? client : 0;
+}
+
+void QueueRankMeLoad(int client, bool inserted = false)
+{
+	char query[512], identityWhere[MAX_NAME_LENGTH * 2 + 48];
+	BuildRankMeIdentityWhere(client, identityWhere, sizeof(identityWhere));
+	FormatEx(query, sizeof(query), g_sSqlRetrieveClient, g_sSQLTable, identityWhere);
+	SQL_TQuery(g_hStatsDb, SQL_LoadPlayerCallback, query, CreateRankMeLoadRequest(client, inserted));
+}
+
+public void SQL_ConfirmRankMeInsert(Handle owner, Handle hndl, const char[] error, DataPack request)
+{
+	bool inserted;
+	int client = ReadRankMeLoadRequest(request, inserted);
+	if (client == 0)
+		return;
+
+	if (hndl == INVALID_HANDLE) {
+		LogError("[RankMe] Insert player failed: %s", error);
 		HandleDatabaseError(error, "");
 		return;
 	}
-	if (!IsClientInGame(client))
+	QueueRankMeLoad(client, inserted);
+}
+
+public void SQL_LoadPlayerCallback(Handle owner, Handle hndl, const char[] error, DataPack request)
+{
+	bool inserted;
+	int client = ReadRankMeLoadRequest(request, inserted);
+	if (client == 0)
 		return;
-	
-	int identityMode = GetRankMeIdentityMode(client);
-	if (identityMode == 1) {
-		char name[MAX_NAME_LENGTH];
-		GetClientName(client, name, sizeof(name));
-		if (!StrEqual(name, g_aClientName[client]))
-			return;
-	} else if (identityMode == 0) {
-		char auth[64];
-		GetClientAuthId(client, AuthId_Steam2, auth, sizeof(auth));
-		if (!StrEqual(auth, g_aClientSteam[client]))
-			return;
-	} else if (identityMode == 2) {
-		char ip[64];
-		GetClientIP(client, ip, sizeof(ip));
-		if (!StrEqual(ip, g_aClientIp[client]))
-			return;
+
+	if (hndl == INVALID_HANDLE) {
+		LogError("[RankMe] Load player failed: %s", error);
+		HandleDatabaseError(error, "");
+		return;
 	}
-	if (SQL_HasResultSet(hndl) && SQL_FetchRow(hndl))
-	{
-		//Player infos
-		g_aStats[client].SCORE = SQL_FetchInt(hndl, 4);
-		if (g_bUseEloSystem && g_aStats[client].SCORE <= 0)
-			g_aStats[client].SCORE = g_iEloStartScore;
-		g_aStats[client].KILLS = SQL_FetchInt(hndl, 5);
-		g_aStats[client].DEATHS = SQL_FetchInt(hndl, 6);
-		g_aStats[client].ASSISTS = SQL_FetchInt(hndl, 7);
-		g_aStats[client].SUICIDES = SQL_FetchInt(hndl, 8);
-		g_aStats[client].TK = SQL_FetchInt(hndl, 9);
-		g_aStats[client].SHOTS = SQL_FetchInt(hndl, 10);
-		g_aStats[client].HITS = SQL_FetchInt(hndl, 11);
-		g_aStats[client].HEADSHOTS = SQL_FetchInt(hndl, 12);
-		g_aStats[client].CONNECTED = SQL_FetchInt(hndl, 13);
-		g_aStats[client].ROUNDS_TR = SQL_FetchInt(hndl, 14);
-		g_aStats[client].ROUNDS_CT = SQL_FetchInt(hndl, 15);
 
-		//Weapons
-		g_aWeapons[client].KNIFE = SQL_FetchInt(hndl, 17);
-		g_aWeapons[client].GLOCK = SQL_FetchInt(hndl, 18);
-		g_aWeapons[client].HKP2000 = SQL_FetchInt(hndl, 19);
-		g_aWeapons[client].USP_SILENCER = SQL_FetchInt(hndl, 20);
-		g_aWeapons[client].P250 = SQL_FetchInt(hndl, 21);
-		g_aWeapons[client].DEAGLE = SQL_FetchInt(hndl, 22);
-		g_aWeapons[client].ELITE = SQL_FetchInt(hndl, 23);
-		g_aWeapons[client].FIVESEVEN = SQL_FetchInt(hndl, 24);
-		g_aWeapons[client].TEC9 = SQL_FetchInt(hndl, 25);
-		g_aWeapons[client].CZ75A = SQL_FetchInt(hndl, 26);
-		g_aWeapons[client].REVOLVER = SQL_FetchInt(hndl, 27);
-		g_aWeapons[client].NOVA = SQL_FetchInt(hndl, 28);
-		g_aWeapons[client].XM1014 = SQL_FetchInt(hndl, 29);
-		g_aWeapons[client].MAG7 = SQL_FetchInt(hndl, 30);
-		g_aWeapons[client].SAWEDOFF = SQL_FetchInt(hndl, 31);
-		g_aWeapons[client].BIZON = SQL_FetchInt(hndl, 32);
-		g_aWeapons[client].MAC10 = SQL_FetchInt(hndl, 33);
-		g_aWeapons[client].MP9 = SQL_FetchInt(hndl, 34);
-		g_aWeapons[client].MP7 = SQL_FetchInt(hndl, 35);
-		g_aWeapons[client].UMP45 = SQL_FetchInt(hndl, 36);
-		g_aWeapons[client].P90 = SQL_FetchInt(hndl, 37);
-		g_aWeapons[client].GALILAR = SQL_FetchInt(hndl, 38);
-		g_aWeapons[client].AK47 = SQL_FetchInt(hndl, 39);
-		g_aWeapons[client].SCAR20 = SQL_FetchInt(hndl, 40);
-		g_aWeapons[client].FAMAS = SQL_FetchInt(hndl, 41);
-		g_aWeapons[client].M4A1 = SQL_FetchInt(hndl, 42);
-		g_aWeapons[client].M4A1_SILENCER = SQL_FetchInt(hndl, 43);
-		g_aWeapons[client].AUG = SQL_FetchInt(hndl, 44);
-		g_aWeapons[client].SSG08 = SQL_FetchInt(hndl, 45);
-		g_aWeapons[client].SG556 = SQL_FetchInt(hndl, 46);
-		g_aWeapons[client].AWP = SQL_FetchInt(hndl, 47);
-		g_aWeapons[client].G3SG1 = SQL_FetchInt(hndl, 48);
-		g_aWeapons[client].M249 = SQL_FetchInt(hndl, 49);
-		g_aWeapons[client].NEGEV = SQL_FetchInt(hndl, 50);
-		g_aWeapons[client].HEGRENADE = SQL_FetchInt(hndl, 51);
-		g_aWeapons[client].FLASHBANG = SQL_FetchInt(hndl, 52);
-		g_aWeapons[client].SMOKEGRENADE = SQL_FetchInt(hndl, 53);
-		g_aWeapons[client].INFERNO = SQL_FetchInt(hndl, 54);
-		g_aWeapons[client].DECOY = SQL_FetchInt(hndl, 55);
-		g_aWeapons[client].TASER = SQL_FetchInt(hndl, 56);
-		g_aWeapons[client].MP5SD = SQL_FetchInt(hndl, 57);
-		g_aWeapons[client].BREACHCHARGE = SQL_FetchInt(hndl, 58);
-		
-		//ALL 8 Hitboxes
-		g_aHitBox[client].HEAD = SQL_FetchInt(hndl, 59);
-		g_aHitBox[client].CHEST = SQL_FetchInt(hndl, 60);
-		g_aHitBox[client].STOMACH = SQL_FetchInt(hndl, 61);
-		g_aHitBox[client].LEFT_ARM = SQL_FetchInt(hndl, 62);
-		g_aHitBox[client].RIGHT_ARM = SQL_FetchInt(hndl, 63);
-		g_aHitBox[client].LEFT_LEG = SQL_FetchInt(hndl, 64);
-		g_aHitBox[client].RIGHT_LEG = SQL_FetchInt(hndl, 65);
-		
-		// other stats
-		g_aStats[client].C4_PLANTED = SQL_FetchInt(hndl, 66);
-		g_aStats[client].C4_EXPLODED = SQL_FetchInt(hndl, 67);
-		g_aStats[client].C4_DEFUSED = SQL_FetchInt(hndl, 68);
-		g_aStats[client].CT_WIN = SQL_FetchInt(hndl, 69);
-		g_aStats[client].TR_WIN = SQL_FetchInt(hndl, 70);
-		g_aStats[client].HOSTAGES_RESCUED = SQL_FetchInt(hndl, 71);
-		g_aStats[client].VIP_KILLED = SQL_FetchInt(hndl, 72);
-		g_aStats[client].VIP_ESCAPED = SQL_FetchInt(hndl, 73);
-		g_aStats[client].VIP_PLAYED = SQL_FetchInt(hndl, 74);
-		g_aStats[client].MVP = SQL_FetchInt(hndl, 75);
-		g_aStats[client].DAMAGE = SQL_FetchInt(hndl, 76);
-		g_aStats[client].MATCH_WIN = SQL_FetchInt(hndl, 77);
-		g_aStats[client].MATCH_DRAW = SQL_FetchInt(hndl, 78);
-		g_aStats[client].MATCH_LOSE = SQL_FetchInt(hndl, 79);
-		g_aStats[client].FB = SQL_FetchInt(hndl, 80);
-		g_aStats[client].NS = SQL_FetchInt(hndl, 81);
-		g_aStats[client].NSD = SQL_FetchInt(hndl, 82);
-		g_aStats[client].SMOKE = SQL_FetchInt(hndl, 83);
-		g_aStats[client].BLIND = SQL_FetchInt(hndl, 84);
-		g_aStats[client].AF = SQL_FetchInt(hndl, 85);
-		g_aStats[client].ATF = SQL_FetchInt(hndl, 86);
-		g_aStats[client].ATK = SQL_FetchInt(hndl, 87);
-		g_aStats[client].WALL = SQL_FetchInt(hndl, 88);
-		g_iPlayerElo[client] = g_aStats[client].SCORE;
-	} else {
-		char query[10000];
-		char sEscapeName[MAX_NAME_LENGTH * 2 + 1];
-		SQL_EscapeString(g_hStatsDb, g_aClientName[client], sEscapeName, sizeof(sEscapeName));
-
-		int startScore = g_bUseEloSystem ? g_iEloStartScore : g_PointsStart;
-		Format(query, sizeof(query), g_sSqlInsert, g_sSQLTable, g_aClientSteam[client], sEscapeName, g_aClientIp[client], startScore);
-		g_iPlayerElo[client] = startScore;
-		SQL_TQuery(g_hStatsDb, SQL_NothingCallback, query, _, DBPrio_High);
-		
-		if (DEBUGGING) {
-			PrintToServer(query);
-			LogError("%s", query);
+	if (!SQL_FetchRow(hndl)) {
+		if (inserted) {
+			LogError("[RankMe] No record found for client %d after inserting", client);
+			return;
 		}
+
+		char query[1800], identityWhere[MAX_NAME_LENGTH * 2 + 48], escapedName[MAX_NAME_LENGTH * 2 + 1];
+		BuildRankMeIdentityWhere(client, identityWhere, sizeof(identityWhere));
+		SQL_EscapeString(g_hStatsDb, g_aClientName[client], escapedName, sizeof(escapedName));
+		FormatEx(query, sizeof(query), g_sSqlInsert, g_sSQLTable, g_aClientSteam[client], escapedName, g_aClientIp[client], g_PointsStart,
+			g_sSQLTable, identityWhere);
+		SQL_TQuery(g_hStatsDb, SQL_ConfirmRankMeInsert, query, CreateRankMeLoadRequest(client, true), DBPrio_High);
+		return;
 	}
+
+	int recordId = SQL_FetchInt(hndl, 0);
+	if (recordId <= 0) {
+		LogError("[RankMe] Invalid record ID for client %d", client);
+		return;
+	}
+
+	//Player infos
+	g_aStats[client].SCORE = SQL_FetchInt(hndl, 4);
+	g_aStats[client].KILLS = SQL_FetchInt(hndl, 5);
+	g_aStats[client].DEATHS = SQL_FetchInt(hndl, 6);
+	g_aStats[client].ASSISTS = SQL_FetchInt(hndl, 7);
+	g_aStats[client].SUICIDES = SQL_FetchInt(hndl, 8);
+	g_aStats[client].TK = SQL_FetchInt(hndl, 9);
+	g_aStats[client].SHOTS = SQL_FetchInt(hndl, 10);
+	g_aStats[client].HITS = SQL_FetchInt(hndl, 11);
+	g_aStats[client].HEADSHOTS = SQL_FetchInt(hndl, 12);
+	g_aStats[client].CONNECTED = SQL_FetchInt(hndl, 13);
+	g_aStats[client].ROUNDS_TR = SQL_FetchInt(hndl, 14);
+	g_aStats[client].ROUNDS_CT = SQL_FetchInt(hndl, 15);
+
+	//Weapons
+	g_aWeapons[client].KNIFE = SQL_FetchInt(hndl, 17);
+	g_aWeapons[client].GLOCK = SQL_FetchInt(hndl, 18);
+	g_aWeapons[client].HKP2000 = SQL_FetchInt(hndl, 19);
+	g_aWeapons[client].USP_SILENCER = SQL_FetchInt(hndl, 20);
+	g_aWeapons[client].P250 = SQL_FetchInt(hndl, 21);
+	g_aWeapons[client].DEAGLE = SQL_FetchInt(hndl, 22);
+	g_aWeapons[client].ELITE = SQL_FetchInt(hndl, 23);
+	g_aWeapons[client].FIVESEVEN = SQL_FetchInt(hndl, 24);
+	g_aWeapons[client].TEC9 = SQL_FetchInt(hndl, 25);
+	g_aWeapons[client].CZ75A = SQL_FetchInt(hndl, 26);
+	g_aWeapons[client].REVOLVER = SQL_FetchInt(hndl, 27);
+	g_aWeapons[client].NOVA = SQL_FetchInt(hndl, 28);
+	g_aWeapons[client].XM1014 = SQL_FetchInt(hndl, 29);
+	g_aWeapons[client].MAG7 = SQL_FetchInt(hndl, 30);
+	g_aWeapons[client].SAWEDOFF = SQL_FetchInt(hndl, 31);
+	g_aWeapons[client].BIZON = SQL_FetchInt(hndl, 32);
+	g_aWeapons[client].MAC10 = SQL_FetchInt(hndl, 33);
+	g_aWeapons[client].MP9 = SQL_FetchInt(hndl, 34);
+	g_aWeapons[client].MP7 = SQL_FetchInt(hndl, 35);
+	g_aWeapons[client].UMP45 = SQL_FetchInt(hndl, 36);
+	g_aWeapons[client].P90 = SQL_FetchInt(hndl, 37);
+	g_aWeapons[client].GALILAR = SQL_FetchInt(hndl, 38);
+	g_aWeapons[client].AK47 = SQL_FetchInt(hndl, 39);
+	g_aWeapons[client].SCAR20 = SQL_FetchInt(hndl, 40);
+	g_aWeapons[client].FAMAS = SQL_FetchInt(hndl, 41);
+	g_aWeapons[client].M4A1 = SQL_FetchInt(hndl, 42);
+	g_aWeapons[client].M4A1_SILENCER = SQL_FetchInt(hndl, 43);
+	g_aWeapons[client].AUG = SQL_FetchInt(hndl, 44);
+	g_aWeapons[client].SSG08 = SQL_FetchInt(hndl, 45);
+	g_aWeapons[client].SG556 = SQL_FetchInt(hndl, 46);
+	g_aWeapons[client].AWP = SQL_FetchInt(hndl, 47);
+	g_aWeapons[client].G3SG1 = SQL_FetchInt(hndl, 48);
+	g_aWeapons[client].M249 = SQL_FetchInt(hndl, 49);
+	g_aWeapons[client].NEGEV = SQL_FetchInt(hndl, 50);
+	g_aWeapons[client].HEGRENADE = SQL_FetchInt(hndl, 51);
+	g_aWeapons[client].FLASHBANG = SQL_FetchInt(hndl, 52);
+	g_aWeapons[client].SMOKEGRENADE = SQL_FetchInt(hndl, 53);
+	g_aWeapons[client].INFERNO = SQL_FetchInt(hndl, 54);
+	g_aWeapons[client].DECOY = SQL_FetchInt(hndl, 55);
+	g_aWeapons[client].TASER = SQL_FetchInt(hndl, 56);
+	g_aWeapons[client].MP5SD = SQL_FetchInt(hndl, 57);
+	g_aWeapons[client].BREACHCHARGE = SQL_FetchInt(hndl, 58);
+
+	//ALL 8 Hitboxes
+	g_aHitBox[client].HEAD = SQL_FetchInt(hndl, 59);
+	g_aHitBox[client].CHEST = SQL_FetchInt(hndl, 60);
+	g_aHitBox[client].STOMACH = SQL_FetchInt(hndl, 61);
+	g_aHitBox[client].LEFT_ARM = SQL_FetchInt(hndl, 62);
+	g_aHitBox[client].RIGHT_ARM = SQL_FetchInt(hndl, 63);
+	g_aHitBox[client].LEFT_LEG = SQL_FetchInt(hndl, 64);
+	g_aHitBox[client].RIGHT_LEG = SQL_FetchInt(hndl, 65);
+
+	// other stats
+	g_aStats[client].C4_PLANTED = SQL_FetchInt(hndl, 66);
+	g_aStats[client].C4_EXPLODED = SQL_FetchInt(hndl, 67);
+	g_aStats[client].C4_DEFUSED = SQL_FetchInt(hndl, 68);
+	g_aStats[client].CT_WIN = SQL_FetchInt(hndl, 69);
+	g_aStats[client].TR_WIN = SQL_FetchInt(hndl, 70);
+	g_aStats[client].HOSTAGES_RESCUED = SQL_FetchInt(hndl, 71);
+	g_aStats[client].VIP_KILLED = SQL_FetchInt(hndl, 72);
+	g_aStats[client].VIP_ESCAPED = SQL_FetchInt(hndl, 73);
+	g_aStats[client].VIP_PLAYED = SQL_FetchInt(hndl, 74);
+	g_aStats[client].MVP = SQL_FetchInt(hndl, 75);
+	g_aStats[client].DAMAGE = SQL_FetchInt(hndl, 76);
+	g_aStats[client].MATCH_WIN = SQL_FetchInt(hndl, 77);
+	g_aStats[client].MATCH_DRAW = SQL_FetchInt(hndl, 78);
+	g_aStats[client].MATCH_LOSE = SQL_FetchInt(hndl, 79);
+	g_aStats[client].FB = SQL_FetchInt(hndl, 80);
+	g_aStats[client].NS = SQL_FetchInt(hndl, 81);
+	g_aStats[client].NSD = SQL_FetchInt(hndl, 82);
+	g_aStats[client].SMOKE = SQL_FetchInt(hndl, 83);
+	g_aStats[client].BLIND = SQL_FetchInt(hndl, 84);
+	g_aStats[client].AF = SQL_FetchInt(hndl, 85);
+	g_aStats[client].ATF = SQL_FetchInt(hndl, 86);
+	g_aStats[client].ATK = SQL_FetchInt(hndl, 87);
+	g_aStats[client].WALL = SQL_FetchInt(hndl, 88);
+	g_iRankMeRecordId[client] = recordId;
 	OnDB[client] = true;
-	/**
-	Start the forward OnPlayerLoaded
-	*/
-	Action fResult;
+	ApplyPendingRankMeSettlement(client);
+	NotifyRankMePlayerLoaded(client);
+	QueueRankMeConnectAnnouncement(client);
+}
+
+void NotifyRankMePlayerLoaded(int client)
+{
+	Action result;
 	Call_StartForward(g_fwdOnPlayerLoaded);
 	Call_PushCell(client);
-	int fError = Call_Finish(fResult);
-	
-	if (fError != SP_ERROR_NONE)
-	{
-		ThrowNativeError(fError, "Forward failed");
-	}
+	int error = Call_Finish(result);
+	if (error != SP_ERROR_NONE)
+		LogError("[RankMe] RankMe_OnPlayerLoaded forward failed (%d)", error);
 }
 
 public void SQL_PurgeCallback(Handle owner, Handle hndl, const char[] error, any client)
@@ -1811,27 +1332,120 @@ public void SQL_NothingCallback(Handle owner, Handle hndl, const char[] error, a
 	}
 }
 
-public void OnClientDisconnect(int client) {
-	bool wasRankMeBot = IsRankMeBotIdentity(client);
-	if (!g_bEnabled) {
-		ClearRankMeIdentity(client);
-		return;
-	}
-	if (!g_bRankBots && (!IsValidClient(client) || wasRankMeBot || IsFakeClient(client))) {
-		ClearRankMeIdentity(client);
-		return;
-	}
+public void OnClientDisconnect(int client)
+{
 	SalvarPlayer(client);
+	ClearRankMePendingSettlement(client);
 	OnDB[client] = false;
-	CleanupPlayerEloOptimization(client);
+	g_iRankMeRecordId[client] = 0;
+	g_aClientSteam[client][0] = '\0';
+	g_bRankMeBotIdentity[client] = false;
 	ResetPlayerRuntimeData(client);
-	if (g_bUseEloSystem)
-		g_iPlayerElo[client] = 0;
-	ClearRankMeIdentity(client);
+}
+
+void InitializeErrorHandling()
+{
+	g_bErrorHandlingEnabled = true;
+	g_iErrorCount = 0;
+	char path[PLATFORM_MAX_PATH];
+	BuildPath(Path_SM, path, sizeof(path), "logs/rankme_errors.log");
+	g_hErrorLog = OpenFile(path, "a");
+	if (g_hErrorLog == INVALID_HANDLE)
+	{
+		LogError("[RankMe] Failed to open error log file: %s", path);
+		g_bErrorHandlingEnabled = false;
+		return;
+	}
+	LogMessage("[RankMe] Error log opened: %s", path);
+}
+
+void LogErrorWithRecovery(const char[] error, const char[] context)
+{
+	if (!g_bErrorHandlingEnabled)
+		return;
+	g_iErrorCount++;
+	if (g_hErrorLog != INVALID_HANDLE)
+	{
+		char timestamp[64];
+		FormatTime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S", -1);
+		WriteFileLine(g_hErrorLog, "[%s] [%s] #%d %s", timestamp, context, g_iErrorCount, error);
+		FlushFile(g_hErrorLog);
+	}
+
+	LogError("[RankMe][%s][%d] %s", context, g_iErrorCount, error);
+	if (g_iErrorCount >= g_iMaxErrors)
+	{
+		LogError("[RankMe] Error recovery disabled after reaching the maximum error count (%d)", g_iMaxErrors);
+		g_bErrorHandlingEnabled = false;
+	}
+}
+
+void HandleDatabaseError(const char[] error, const char[] query)
+{
+	LogErrorWithRecovery(error, "Database");
+	if (query[0] != '\0')
+		LogErrorWithRecovery(query, "Database Query");
+	delete g_hStatsDb;
+	g_iRankMeCacheGeneration++;
+	for (int client = 1; client <= MaxClients; client++)
+		g_iRankMeLoadGeneration[client]++;
+
+	CreateTimer(5.0, Timer_ReconnectDatabase);
+}
+
+void ValidateStartupConfiguration()
+{
+	LogMessage("Validating RankMe configuration...");
+	bool valid = true;
+	if (g_MinimumPlayers < 0)
+	{
+		LogError("Invalid minimum players setting: %d", g_MinimumPlayers);
+		g_MinimumPlayers = 0;
+		valid = false;
+	}
+	if (g_DaysToNotShowOnRank < 0)
+	{
+		LogError("Invalid days to not show on rank setting: %d", g_DaysToNotShowOnRank);
+		g_DaysToNotShowOnRank = 0;
+		valid = false;
+	}
+	if (g_bDebugLog)
+		LogMessage("[RankMe] Debug logging enabled.");
+	if (valid)
+		LogMessage("Configuration validation passed.");
+	else
+	{
+		LogError("Configuration validation failed during startup. Some settings have been reset to defaults.");
+		LogError("Please check your configuration file and restart the plugin.");
+	}
+}
+
+public Action Timer_ReconnectDatabase(Handle timer)
+{
+	if (g_hStatsDb == INVALID_HANDLE)
+	{
+		DB_Connect();
+		BuildRankCache();
+		LogMessage("[RankMe] Database reconnected successfully.");
+	}
+	return Plugin_Stop;
+}
+
+public Action Timer_ReloadBotName(Handle timer, int serial)
+{
+	int client = GetClientFromSerial(serial);
+	if (!IsRankMeClient(client) || !IsRankMeBotIdentity(client) || g_hStatsDb == INVALID_HANDLE)
+		return Plugin_Stop;
+
+	char name[MAX_NAME_LENGTH];
+	GetClientName(client, name, sizeof(name));
+	if (!StrEqual(name, g_aClientName[client]))
+		LoadPlayer(client);
+	return Plugin_Stop;
 }
 
 public void DumpDB() {
-	if (!g_bDumpDB || g_bMysql)
+	if (!g_bDumpDB || g_bMysql || g_hStatsDb == INVALID_HANDLE)
 		return;
 	char sQuery[1000];
 	FormatEx(sQuery, sizeof(sQuery), "SELECT * from `%s`", g_sSQLTable);
@@ -1908,7 +1522,7 @@ stock bool IsValidClient(int client, bool nobots = true)
 	return IsClientInGame(client);
 }
 
-stock bool IsRankMeChatRecipient(int client)
+stock bool IsRankMeClient(int client)
 {
 	if (!IsValidClient(client, false))
 		return false;
@@ -1919,7 +1533,7 @@ stock bool IsRankMeChatRecipient(int client)
 
 stock void RankMePrintToChat(int client, const char[] format, any ...)
 {
-	if (!IsRankMeChatRecipient(client)) return;
+	if (!IsRankMeClient(client)) return;
 	char message[512];
 	int previousLanguage;
 	if (!BB_BeginClientTranslation(client, previousLanguage)) return;
@@ -1943,23 +1557,15 @@ stock void MakeSelectQuery(char[] sQuery, int strsize) {
 		Format(sQuery, strsize, "%s AND lastconnect >= '%d'", sQuery, GetTime() - (g_DaysToNotShowOnRank * 86400));
 } 
 
-public Action RankMe_OnPlayerLoaded(int client){
-
-	/*RankMe Connect Announcer*/
-	if(!g_bAnnounceConnect && !g_bAnnounceTopConnect)
-		return Plugin_Handled;
-	
-	if (!g_bRankBots && (!IsValidClient(client) || IsFakeClient(client)))
-		return Plugin_Handled;
-	
-	RankMe_GetRank(client, RankConnectCallback);
-	
-	return Plugin_Continue;
+void QueueRankMeConnectAnnouncement(int client)
+{
+	if (g_bAnnounceConnect || g_bAnnounceTopConnect)
+		RankMe_GetRank(client, RankConnectCallback);
 }
 
 public Action RankConnectCallback(int client, int rank, any data)
 {
-	if (!g_bRankBots && (!IsValidClient(client) || IsFakeClient(client)))
+	if (!IsRankMeClient(client))
 		return Plugin_Continue;
 		
 	g_aPointsOnConnect[client] = RankMe_GetPoints(client);
@@ -2066,9 +1672,7 @@ public void Event_PlayerDisconnect(Handle event, const char[] name, bool dontBro
 
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
 
-	if(ShouldHideAnnounce(client))	return;
-	
-	if (client <= 0 || client > MaxClients || !IsClientConnected(client) || !g_bRankBots)
+	if (!IsRankMeClient(client) || ShouldHideAnnounce(client))
 		return;
 	
 	char sName[MAX_NAME_LENGTH];
@@ -2093,79 +1697,6 @@ public void Event_PlayerDisconnect(Handle event, const char[] name, bool dontBro
 	}
 }
 
-/* Enable Or Disable Points In Warmup */
-
-public void Event_WinPanelMatch(Handle event, const char[] name, bool dontBroadcast) {
-	if(CS_GetTeamScore(CT) > CS_GetTeamScore(TR))
-	{
-		for(int i=1;i<=MaxClients;i++)
-		{
-			if(IsClientInGame(i))
-			{
-				if(!hidechat[i])
-				{
-					RankMePrintToChat(i, "%T", "CT_Win", i, g_PointsMatchWin);
-					RankMePrintToChat(i, "%T", "TR_Lose", i, g_PointsMatchLose);
-				}
-				
-				if(GetClientTeam(i) == TR)
-				{
-					g_aStats[i].MATCH_LOSE++;
-					ApplyScoreLoss(i, g_PointsMatchLose);
-				}
-				else if (GetClientTeam(i) == CT)
-				{
-					g_aStats[i].MATCH_WIN++;
-					g_aStats[i].SCORE += g_PointsMatchWin;
-					g_aSession[i].SCORE += g_PointsMatchWin;
-				}
-			}
-		}
-	}
-	
-	else if(CS_GetTeamScore(CT) == CS_GetTeamScore(TR))
-	{
-		for(int i=1;i<=MaxClients;i++)
-		{
-			if (IsClientInGame(i) && (GetClientTeam(i) == TR || GetClientTeam(i) == CT))
-			{
-				g_aStats[i].MATCH_DRAW++;
-				g_aStats[i].SCORE += g_PointsMatchDraw;
-				g_aSession[i].SCORE += g_PointsMatchDraw;
-				
-				if(!hidechat[i])	RankMePrintToChat(i, "%T", "Draw", i, g_PointsMatchDraw);
-			}
-		}
-	}
-	
-	else if(CS_GetTeamScore(CT) < CS_GetTeamScore(TR))
-	{
-		for(int i=1;i<=MaxClients;i++)
-		{
-			if(IsClientInGame(i))
-			{
-				if(!hidechat[i])
-				{
-					RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "TR_Win", i, g_PointsMatchWin);
-					RankMePrintToChat(i, "%T %T", "DefaultChatPrefix", i, "CT_Lose", i, g_PointsMatchLose);
-				}
-				
-				if(GetClientTeam(i) == TR)
-				{
-					g_aStats[i].MATCH_WIN++;
-					g_aStats[i].SCORE += g_PointsMatchWin;
-					g_aSession[i].SCORE += g_PointsMatchWin;
-				}
-				else if (GetClientTeam(i) == CT)
-				{
-					g_aStats[i].MATCH_LOSE++;
-					ApplyScoreLoss(i, g_PointsMatchLose);
-				}
-			}
-		}
-	}
-}
-
 stock bool ShouldHideAnnounce(int client)
 {
 	if(StrEqual(g_sAnnounceAdmin, "") || StrEqual(g_sAnnounceAdmin, " "))	return false;
@@ -2176,35 +1707,24 @@ stock bool ShouldHideAnnounce(int client)
 	}
 }
 
-public Action CMD_Duplicate(int client, int args) {
-	char sQuery[400];
-	
-	if (g_bMysql) {
-		
-		if (g_RankBy == 0)
-			FormatEx(sQuery, sizeof(sQuery), g_sSqlRemoveDuplicateMySQL, g_sSQLTable, g_sSQLTable, g_sSQLTable, g_sSQLTable, g_sSQLTable);
-		
-		else if (g_RankBy == 1)
-			FormatEx(sQuery, sizeof(sQuery), g_sSqlRemoveDuplicateNameMySQL, g_sSQLTable, g_sSQLTable, g_sSQLTable, g_sSQLTable, g_sSQLTable);
-		
-		else if (g_RankBy == 2)
-			FormatEx(sQuery, sizeof(sQuery), g_sSqlRemoveDuplicateIpMySQL, g_sSQLTable, g_sSQLTable, g_sSQLTable, g_sSQLTable, g_sSQLTable);
-		
-	} else {
-		
-		if (g_RankBy == 0)
-			FormatEx(sQuery, sizeof(sQuery), g_sSqlRemoveDuplicateSQLite, g_sSQLTable, g_sSQLTable, g_sSQLTable, g_sSQLTable);
-		
-		else if (g_RankBy == 1)
-			FormatEx(sQuery, sizeof(sQuery), g_sSqlRemoveDuplicateNameSQLite, g_sSQLTable, g_sSQLTable, g_sSQLTable, g_sSQLTable);
-		
-		else if (g_RankBy == 2)
-			FormatEx(sQuery, sizeof(sQuery), g_sSqlRemoveDuplicateIpSQLite, g_sSQLTable, g_sSQLTable, g_sSQLTable, g_sSQLTable);
-		
-	}
-	
-	SQL_TQuery(g_hStatsDb, SQL_DuplicateCallback, sQuery, client);
-	
+public Action CMD_Duplicate(int client, int args)
+{
+	if (g_hStatsDb == INVALID_HANDLE)
+		return Plugin_Handled;
+
+	static const char identityColumns[][] = {"steam", "name", "lastip"};
+	char condition[320], query[1000];
+	FormatEx(condition, sizeof(condition),
+		"(newer.steam = 'BOT' AND older.steam = 'BOT' AND %s) OR (newer.steam <> 'BOT' AND older.steam <> 'BOT' AND newer.%s = older.%s)",
+		g_bMysql ? "BINARY newer.name = BINARY older.name" : "newer.name = older.name COLLATE BINARY",
+		identityColumns[g_RankBy], identityColumns[g_RankBy]);
+
+	if (g_bMysql)
+		FormatEx(query, sizeof(query), g_sSqlRemoveDuplicateMySQL, g_sSQLTable, g_sSQLTable, condition);
+	else
+		FormatEx(query, sizeof(query), g_sSqlRemoveDuplicateSQLite, g_sSQLTable, g_sSQLTable, g_sSQLTable, condition);
+
+	SQL_TQuery(g_hStatsDb, SQL_DuplicateCallback, query, client);
 	return Plugin_Handled;
 }
 

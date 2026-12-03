@@ -1,40 +1,8 @@
 "Phrases"
 {
-	"BombPickup"
+	"MatchSettlement"
 	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}获得 {3} 点{NORMAL}, 因为{RED}捡起炸弹{NORMAL}."
-	}
-	"BombDropped"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}失去 {3} 点{NORMAL}, 因为{RED}丢掉炸弹{NORMAL}."
-	}
-	"MVP"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}获得 {3} 点{NORMAL}, 因为成为这回合的{RED}MVP{NORMAL}."
-	}
-	"LostSuicide"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}失去 {3} 点{NORMAL}, 因为{RED}自杀{NORMAL}."
-	}
-	"LostTK"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}失去 {3} 点{NORMAL}, 因为{RED}击杀队友 {PINK}{4}{NORMAL} ."
-	}
-	"CT_VIPEscaped"
-	{
-		"chi"	"{BLUE}反恐精英{RED} 使VIP成功逃离, {LIGHTGREEN}获得 {1} 点{NORMAL}."
-	}
-	"VIPEscaped"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}作为VIP成功逃离, {LIGHTGREEN}获得 {3} 点{NORMAL}."
-	}
-	"TR_VIPKilled"
-	{
-		"chi"	"{ORANGE}恐怖分子 {RED}击杀VIP, {LIGHTGREEN}获得 {1} 点{NORMAL}."
-	}
-	"VIPKilled"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}击杀VIP, {LIGHTGREEN}获得 {3} 点{NORMAL}."
+		"chi"	"比赛结算。积分变化 {1}，当前积分 {2}。"
 	}
 	"GotPointsBy"
 	{
@@ -43,122 +11,6 @@
 	"IsRankedAt"
 	{
 		"chi"	"玩家 {PINK} {1} {NORMAL}的排名是 {GREEN}{2}/{3} {NORMAL}, {PURPLE}{4} 点{NORMAL}, {LIGHTGREEN} {5} 击杀{NORMAL}, {RED} {6} 死亡{NORMAL}, {ORANGE} {7} 助攻{NORMAL}, {BLUE} KDR {8}{NORMAL}, {DARKRED} {9} TKs{NORMAL},  {YELLOW}{10} MVPs{NORMAL}."
-	}
-	"Killing"
-	{
-		"chi"	"{PINK}{1} {PURPLE}({2}) {RED}击杀 {PINK} {4} {PURPLE}({5}){NORMAL}, {LIGHTGREEN}获得 {3} 点{NORMAL}."
-	}
-	"KillingKillerNotRanked"
-	{
-		"chi"	"{PINK}{1} {PURPLE}({2})[{6}/{7}] {RED}击杀 {PINK}{4} {PURPLE}({5}){NORMAL}, {LIGHTGREEN}获得 {3} 点{NORMAL}."
-	}
-	"KillingVictimNotRanked"
-	{
-		"chi"	"{PINK}{1} {PURPLE}({2}) {RED}击杀 {PINK}{4} {PURPLE}({5})[{6}/{7}]{NORMAL}, {LIGHTGREEN}获得 {3} 点{NORMAL}."
-	}
-	"KillingBothNotRanked"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2})[{6}/{7}] {RED}击杀 {PINK}{4} {PURPLE}({5})[{8}/{9}] {LIGHTGREEN}获得 {3} 点{NORMAL}."
-	}
-	"Headshot"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}爆头, {LIGHTGREEN}获得 {3} 点{NORMAL}."
-	}
-	"Flashed Kill"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}闪光击杀, {LIGHTGREEN}获得 {3} 点{NORMAL}."
-	}
-	"Thru Smoke"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}穿烟击杀, {LIGHTGREEN}获得 {3} 点{NORMAL}."
-	}
-	"Wallbang"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}获得 {3} 点{NORMAL}, 因为{GREEN}穿墙击杀{NORMAL}."
-	}
-	"First Blood"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}首杀{NORMAL}, {LIGHTGREEN}获得 {3} 点 {NORMAL}."
-	}
-	"No Scope"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}获得 {3} 点{NORMAL}, 因为{RED}盲狙击杀了 {PINK}{4} {NORMAL}使用 {ORANGE}{5} {NORMAL}距离 {RED}{6}{NORMAL} 米."
-	}
-	"KillStreakGlobal"
-	{
-		"chi"	"{PURPLE}★ {1} {PINK}({2}){NORMAL} 正在 {RED}{3}{NORMAL}! {LIGHTGREEN}并获得 {4} 点{NORMAL}!"
-	}
-	"RevengeGlobal"
-	{
-		"chi"	"{GREEN}复仇成功{NORMAL}! {PURPLE}{1} {RED}击杀了 {NORMAL}{2} {LIGHTGREEN}并获得 {3} 点{NORMAL}."
-	}
-	"DoubleKill"
-	{
-		"chi"	"{LIGHTGREEN}双杀"
-	}
-	"TripleKill"
-	{
-		"chi"	"{YELLOW}三杀"
-	}
-	"MegaKill"
-	{
-		"chi"	"{ORANGE}疯狂杀戮"
-	}
-	"UltraKill"
-	{
-		"chi"	"{RED}超神杀戮"
-	}
-	"FirstBloodGlobal"
-	{
-		"chi"	"{GREEN}★首杀{NORMAL}! {PURPLE}{1} {RED}击杀了 {NORMAL}{2} {LIGHTGREEN}并获得 {3} 点{NORMAL}!"
-	}
-	"TR_Planting"
-	{
-		"chi"	"{ORANGE}恐怖分子{NORMAL} {RED}放置炸弹, {LIGHTGREEN}获得 {1} 点{NORMAL}."
-	}
-	"Planting"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}放置炸弹, {LIGHTGREEN}获得 {3} 点{NORMAL}."
-	}
-	"TR_Exploding"
-	{
-		"chi"	"{ORANGE}恐怖分子{NORMAL} {RED}引爆炸弹, {LIGHTGREEN}获得 {1} 点{NORMAL}."
-	}
-	"Exploding"
-	{
-		"chi"	"{PINK} {1}{PURPLE} ({2}) {RED}引爆炸弹, {LIGHTGREEN}获得 {3} 点{NORMAL}."
-	}
-	"CT_Defusing"
-	{
-		"chi"	"{BLUE}反恐精英{NORMAL} {RED}拆除炸弹, {LIGHTGREEN}获得 {1} 点{NORMAL}."
-	}
-	"Defusing"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}拆除炸弹, {LIGHTGREEN}获得 {3} 点{NORMAL}."
-	}
-	"CT_Hostage"
-	{
-		"chi"	"{BLUE}反恐精英{NORMAL} {RED}在这回合疏散人质{LIGHTGREEN}获得 {1} 点{NORMAL}."
-	}
-	"Hostage"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}在这回合疏散人质{LIGHTGREEN}获得 {3} 点{NORMAL}."
-	}
-	"CT_Round"
-	{
-		"chi"	"{BLUE}反恐精英{NORMAL} {RED}胜利, 在这回合{LIGHTGREEN}获得 {1} 点{NORMAL}."
-	}
-	"CT_Round_Lose"
-	{
-		"chi"	"{BLUE}反恐精英{NORMAL} {RED}失败, 在这回合{RED}失去 {1} 点{NORMAL}."
-	}
-	"TR_Round"
-	{
-		"chi"	"{ORANGE}恐怖分子{NORMAL} {RED}胜利, 在这回合{LIGHTGREEN}获得 {1} 点{NORMAL}."
-	}
-	"TR_Round_Lose"
-	{
-		"chi"	"{ORANGE}恐怖分子{NORMAL} {RED}失败, 在这回合{RED}失去 {1} 点{NORMAL}."
 	}
 	"PlayerJoinedChat"
 	{
@@ -176,25 +28,9 @@
 	{
 		"chi"	"{RED}你还没被列入排名. {NORMAL}你需要 {RED}{2}{NORMAL} 杀才能被列入排名. 现在 {LIGHTGREEN}{1}."
 	}
-	"AssistKill"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}获得 {3} 点{NORMAL}, 因为{GREEN}协助{PINK}{4}{NORMAL}击杀{PINK}{5}{NORMAL}."
-	}
 	"AntiTeamKill"
 	{
 		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}失去 {3} 点{NORMAL}, 因为{RED}协助团队击杀{PINK}{4}{NORMAL}."
-	}
-	"AssistFlash"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {LIGHTGREEN}获得 {3} 点{NORMAL}, 因为{GREEN}协助闪光{PINK}{4}{NORMAL}击杀{PINK}{5}{NORMAL}."
-	}
-	"AssistTeamKill"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}失去 {3} 点{NORMAL}, 因为{RED}协助{PINK}{4}{NORMAL}击杀队友{PINK}{5}{NORMAL}."
-	}
-	"AssistTeamFlash"
-	{
-		"chi"	"{PINK}{1}{PURPLE} ({2}) {RED}失去 {3} 点{NORMAL}, 因为{RED}协助团队闪光{PINK}{4}{NORMAL}击杀{PINK}{5}{NORMAL}."
 	}
 	"Usagepurge"
 	{
@@ -215,26 +51,6 @@
 	"Show Rankme Chat"
 	{
 		"chi"	"{LIGHTGREEN}显示对话框消息."
-	}
-	"CT_Win"
-	{
-		"chi"	"{BLUE}反恐精英 {RED}赢得比赛{NORMAL}, {LIGHTGREEN}获得 {1} 点{NORMAL}."
-	}
-	"TR_Win"
-	{
-		"chi"	"{ORANGE}恐怖分子 {RED}赢得比赛{NORMAL}, {LIGHTGREEN}获得 {1} 点{NORMAL}."
-	}
-	"CT_Lose"
-	{
-		"chi"	"{BLUE}反恐精英 {RED}输掉比赛{NORMAL}, {LIGHTGREEN}失去 {1} 点{NORMAL}."
-	}
-	"TR_Lose"
-	{
-		"chi"	"{ORANGE}恐怖分子 {RED}输掉比赛{NORMAL}, {LIGHTGREEN}失去 {1} 点{NORMAL}."
-	}
-	"Draw"
-	{
-		"chi"	"{RED}比赛平手{NORMAL}, {PINK}双方 {LIGHTGREEN}获得 {1} 点{NORMAL}."
 	}
 	"RankCooldown"
 	{
@@ -416,66 +232,6 @@
 	{
 		"chi"	"击杀队友数"
 	}
-	"RankMe Menu"
-	{
-		"chi"	"RankMe菜单"
-	}
-	"My Rank"
-	{
-		"chi"	"我的排名"
-	}
-	"My Stats"
-	{
-		"chi"	"我的统计资料"
-	}
-	"Show Other Players Stats"
-	{
-		"chi"	"显示其他玩家的统计资料"
-	}
-	"Session"
-	{
-		"chi"	"显示这张地图的统计资料"
-	}
-	"My HitBox Stats"
-	{
-		"chi"	"我的 HitBox 统计数据"
-	}
-	"My Weapon Stats"
-	{
-		"chi"	"显示我的武器统计"
-	}
-	"Show Players Above Me"
-	{
-		"chi"	"显示名次在我上面的玩家"
-	}
-	"TOP 10"
-	{
-		"chi"	"TOP 10"
-	}
-	"TOP Kills"
-	{
-		"chi"	"击杀排名"
-	}
-	"TOP Deaths"
-	{
-		"chi"	"死亡排名"
-	}
-	"TOP Assists"
-	{
-		"chi"	"助攻排名"
-	}
-	"TOP KDR"
-	{
-		"chi"	"KDR 排名"
-	}
-	"TOP TK"
-	{
-		"chi"	"TK 排名"
-	}
-	"TOP Weapon"
-	{
-		"chi"	"武器排名"
-	}
 	"TOP Grenade"
 	{
 		"chi"	"投掷物排名"
@@ -488,29 +244,9 @@
 	{
 		"chi"	"电击枪排名"
 	}
-	"TOP Accuracy"
-	{
-		"chi"	"准确率排名"
-	}
-	"TOP HS"
-	{
-		"chi"	"爆头排名"
-	}
-	"TOP Time Connected"
-	{
-		"chi"	"在线时间排名"
-	}
-	"TOP Points"
-	{
-		"chi"	"分数排名"
-	}
 	"MVPs"
 	{
 		"chi"	"MVPs"
-	}
-	"TOP MVP"
-	{
-		"chi"	"MVP排名"
 	}
 	"KPR"
 	{
@@ -523,10 +259,6 @@
 	"Damage"
 	{
 		"chi"	"总伤害"
-	}
-	"TOP Damage"
-	{
-		"chi"	"伤害排名"
 	}
 	"MatchWins"
 	{
@@ -571,30 +303,6 @@
 	"Farthest"
 	{
 		"chi"	"最远距离"
-	}
-	"TOP First Blood"
-	{
-		"chi"	"首杀排名"
-	}
-	"TOP Noscope"
-	{
-		"chi"	"盲狙排名"
-	}
-	"TOP Noscope Distance"
-	{
-		"chi"	"盲狙距离排名"
-	}
-	"TOP Flashed Kill"
-	{
-		"chi"	"闪光击杀排名"
-	}
-	"TOP Thru Smoke"
-	{
-		"chi"	"穿烟击杀排名"
-	}
-	"TOP Wallbang"
-	{
-		"chi"	"穿墙击杀排名"
 	}
 	"Wallbangs"
 	{
