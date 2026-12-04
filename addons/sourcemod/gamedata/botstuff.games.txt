@@ -156,6 +156,18 @@
 		}
 		"Offsets"
 		{
+			"CCSBotManager::m_looseBomb"
+			{
+				"linux"	"7516"
+			}
+			"CMapInfo::m_flBombRadius"
+			{
+				"linux"	"940"
+			}
+			"CBaseEntity::m_RefEHandle"
+			{
+				"linux"	"776"
+			}
 			"CCSBot::m_targetSpot"
 			{
 				//Is inside CCSBot::PickNewAimSpot

@@ -11,6 +11,7 @@ public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max
 	CreateNative("RankMe_GetWeaponStats", Native_GetWeaponStats);
 	CreateNative("RankMe_GetHitbox", Native_GetHitbox);
 	CreateNative("RankMe_IsPlayerLoaded", Native_IsPlayerLoaded);
+	CreateNative("RankMe_GetProjectedMVPCount", Native_GetProjectedMVPCount);
 	
 	RegPluginLibrary("rankme");
 	
@@ -222,6 +223,15 @@ public int Native_GetHitbox(Handle plugin, int numParams)
 	SetNativeArray(2, array, 8);
 
 	return 0;
+}
+
+public int Native_GetProjectedMVPCount(Handle plugin, int numParams)
+{
+	int client = GetNativeCell(1);
+	if (!IsRankMeClient(client) || !OnDB[client])
+		return -1;
+
+	return g_aStats[client].MVP + (ShouldCountRoundMVP(client) ? 1 : 0);
 }
 
 public int Native_IsPlayerLoaded(Handle plugin, int numParams)

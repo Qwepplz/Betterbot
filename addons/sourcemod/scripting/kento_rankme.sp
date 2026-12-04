@@ -692,13 +692,15 @@ public void Event_HostageRescued(Handle event, const char[] name, bool dontBroad
 	g_aSession[client].HOSTAGES_RESCUED++;
 }
 
+bool ShouldCountRoundMVP(int client)
+{
+	return ShouldGatherRankStats() && IsRankMeClient(client);
+}
+
 public void Event_RoundMVP(Handle event, const char[] name, bool dontBroadcast)
 {
-	if (!ShouldGatherRankStats())
-		return;
-
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
-	if (!IsRankMeClient(client))
+	if (!ShouldCountRoundMVP(client))
 		return;
 
 	g_aStats[client].MVP++;
