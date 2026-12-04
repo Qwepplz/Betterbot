@@ -23,7 +23,6 @@ int g_iGloveCount;
 int g_iAgentCount;
 
 int g_iMusicKit[MAXPLAYERS + 1];
-bool g_bMusicKitStatTrak[MAXPLAYERS + 1];
 int g_iCoin[MAXPLAYERS + 1];
 bool g_bUseCustomPlayer[MAXPLAYERS + 1];
 int g_iAgent[MAXPLAYERS + 1][4];
@@ -168,7 +167,7 @@ public void OnPluginStart()
 	g_cvAgentChance = CreateConVar("sm_botinv_agent_chance", "80.0", "Chance (0-100) that a bot uses a custom agent model.", _, true, 0.0, true, 100.0);
 	g_cvStickerChance = CreateConVar("sm_botinv_sticker_chance", "60.0", "Chance (0-100) that a weapon has stickers.", _, true, 0.0, true, 100.0);
 	g_cvStickerComboChance = CreateConVar("sm_botinv_sticker_combo_chance", "60.0", "Chance (0-100) for partial sticker combos vs full sets.", _, true, 0.0, true, 100.0);
-	g_cvStatTrakChance = CreateConVar("sm_botinv_stattrak_chance", "60.0", "Chance (0-100) that an eligible weapon or Bot music kit is StatTrak.", _, true, 0.0, true, 100.0);
+	g_cvStatTrakChance = CreateConVar("sm_botinv_stattrak_chance", "60.0", "Chance (0-100) that an eligible weapon is StatTrak.", _, true, 0.0, true, 100.0);
 	g_cvSouvenirChance = CreateConVar("sm_botinv_souvenir_chance", "60.0", "Chance (0-100) that an eligible weapon is Souvenir.", _, true, 0.0, true, 100.0);
 	g_cvPatchChance = CreateConVar("sm_botinv_patch_chance", "60.0", "Chance (0-100) that an agent has patches.", _, true, 0.0, true, 100.0);
 	g_cvPatchComboChance = CreateConVar("sm_botinv_patch_combo_chance", "60.0", "Chance (0-100) for partial patch combos vs full sets.", _, true, 0.0, true, 100.0);
@@ -518,16 +517,12 @@ public Action Event_MusicKitMVP(Event event, const char[] name, bool dontBroadca
 		return Plugin_Continue;
 
 	int count = 0;
-	if (g_bMusicKitStatTrak[client])
+	if (GetFeatureStatus(FeatureType_Native, "RankMe_GetProjectedMVPCount") == FeatureStatus_Available)
 	{
-		if (GetFeatureStatus(FeatureType_Native, "RankMe_GetProjectedMVPCount") != FeatureStatus_Available)
-			return Plugin_Continue;
 		count = RankMe_GetProjectedMVPCount(client);
-		if (count < 0)
-			return Plugin_Continue;
 	}
 
-	event.SetInt("musickitmvps", count);
+	event.SetInt("musickitmvps", count < 0 ? 0 : count);
 	return Plugin_Changed;
 }
 
@@ -542,10 +537,7 @@ public void OnClientPostAdminCheck(int client)
 			{
 				int musicKit = eItems_GetMusicKitDefIndexByMusicKitNum(Math_GetRandomInt(0, musicKitCount - 1));
 				if (musicKit > 0)
-				{
 					g_iMusicKit[client] = musicKit;
-					g_bMusicKitStatTrak[client] = IsItMyChance(g_cvStatTrakChance.FloatValue);
-				}
 			}
 			g_iCoin[client] = Math_GetRandomInt(1, 2) == 1 ? eItems_GetCoinDefIndexByCoinNum(Math_GetRandomInt(0, eItems_GetCoinsCount() - 1)) : eItems_GetPinDefIndexByPinNum(Math_GetRandomInt(0, eItems_GetPinsCount() - 1));
 			g_bUseCustomPlayer[client] = IsItMyChance(g_cvAgentChance.FloatValue);
@@ -1082,7 +1074,6 @@ public void OnClientDisconnect(int client)
 void ResetClientData(int client)
 {
 	g_iMusicKit[client] = 0;
-	g_bMusicKitStatTrak[client] = false;
 	g_iCoin[client] = 0;
 	g_bUseCustomPlayer[client] = false;
 	g_bUsePatch[client] = false;

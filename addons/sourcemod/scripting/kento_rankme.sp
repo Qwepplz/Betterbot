@@ -277,8 +277,10 @@ void DB_Connect()
 
 	if (storageChanged) {
 		ResetRankMeMatch();
-		for (int client = 1; client <= MaxClients; client++)
+		for (int client = 1; client <= MaxClients; client++) {
 			ClearRankMePendingSettlement(client);
+			g_aSession[client].MVP = 0;
+		}
 	}
 
 	delete g_hStatsDb;
@@ -1088,9 +1090,12 @@ void ResetRankMePlayerStats(int client)
 	g_aSession[client].CONNECTED = GetTime();
 }
 
-void LoadPlayer(int client)
+void LoadPlayer(int client, bool keepLoadingMVP = true)
 {
+	int loadingMVP = keepLoadingMVP && !OnDB[client] ? g_aSession[client].MVP : 0;
 	ResetRankMePlayerStats(client);
+	g_aStats[client].MVP = loadingMVP;
+	g_aSession[client].MVP = loadingMVP;
 	if (IsRankMeBotIdentity(client)) {
 		strcopy(g_aClientSteam[client], sizeof(g_aClientSteam[]), "BOT");
 	} else if (!GetClientAuthId(client, AuthId_Steam2, g_aClientSteam[client], sizeof(g_aClientSteam[]))) {
@@ -1280,7 +1285,7 @@ public void SQL_LoadPlayerCallback(Handle owner, Handle hndl, const char[] error
 	g_aStats[client].VIP_KILLED = SQL_FetchInt(hndl, 72);
 	g_aStats[client].VIP_ESCAPED = SQL_FetchInt(hndl, 73);
 	g_aStats[client].VIP_PLAYED = SQL_FetchInt(hndl, 74);
-	g_aStats[client].MVP = SQL_FetchInt(hndl, 75);
+	g_aStats[client].MVP = SQL_FetchInt(hndl, 75) + g_aSession[client].MVP;
 	g_aStats[client].DAMAGE = SQL_FetchInt(hndl, 76);
 	g_aStats[client].MATCH_WIN = SQL_FetchInt(hndl, 77);
 	g_aStats[client].MATCH_DRAW = SQL_FetchInt(hndl, 78);
@@ -1340,6 +1345,7 @@ public void OnClientDisconnect(int client)
 	ClearRankMePendingSettlement(client);
 	OnDB[client] = false;
 	g_iRankMeRecordId[client] = 0;
+	g_aSession[client].MVP = 0;
 	g_aClientSteam[client][0] = '\0';
 	g_bRankMeBotIdentity[client] = false;
 	ResetPlayerRuntimeData(client);
@@ -1442,7 +1448,7 @@ public Action Timer_ReloadBotName(Handle timer, int serial)
 	char name[MAX_NAME_LENGTH];
 	GetClientName(client, name, sizeof(name));
 	if (!StrEqual(name, g_aClientName[client]))
-		LoadPlayer(client);
+		LoadPlayer(client, false);
 	return Plugin_Stop;
 }
 
