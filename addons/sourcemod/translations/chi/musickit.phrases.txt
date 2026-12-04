@@ -2,7 +2,7 @@
 {
 	"MusicMenuTitle"
 	{
-		"chi"	"自定义音乐盒"
+		"chi"	"暗金音乐盒"
 	}
 	"Default"
 	{

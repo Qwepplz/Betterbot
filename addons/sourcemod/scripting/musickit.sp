@@ -8,6 +8,10 @@
 #include <clientprefs>
 #include <bb_client_translations>
 
+#undef REQUIRE_PLUGIN
+#include <kento_rankme/rankme>
+#define REQUIRE_PLUGIN
+
 public Plugin myinfo =
 {
     name = "Music Kits",
@@ -28,6 +32,7 @@ public void OnPluginStart()
     ReadConfig();
     HookEvent("player_spawn", Event_Player_Spawn, EventHookMode_Pre);
     HookEvent("player_disconnect", Event_Disc, EventHookMode_Post);
+    HookEvent("round_mvp", Event_MusicKitMVP, EventHookMode_Pre);
     RegConsoleCmd("sm_music", CommandMusic, "Set Music Kit in Game");
 
     for (int i = 1; i <= MaxClients; i++)
@@ -69,6 +74,24 @@ bool IsValidClient(int client)
 {
     return client >= 1 && client <= MaxClients && IsClientInGame(client)
         && !IsFakeClient(client) && !IsClientSourceTV(client) && !IsClientReplay(client);
+}
+
+public Action Event_MusicKitMVP(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (!IsValidClient(client) || GetEntProp(client, Prop_Send, "m_unMusicID") <= 0)
+    {
+        return Plugin_Continue;
+    }
+
+    int count = 0;
+    if (GetFeatureStatus(FeatureType_Native, "RankMe_GetProjectedMVPCount") == FeatureStatus_Available)
+    {
+        count = RankMe_GetProjectedMVPCount(client);
+    }
+
+    event.SetInt("musickitmvps", count < 0 ? 0 : count);
+    return Plugin_Changed;
 }
 
 public Action Event_Player_Spawn(Event event, const char[] name, bool dontBroadcast)

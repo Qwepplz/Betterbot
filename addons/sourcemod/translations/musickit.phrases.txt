@@ -2,7 +2,7 @@
 {
 	"MusicMenuTitle"
 	{
-		"en"	"Music Kit Changer"
+		"en"	"StatTrak™ Music Kits"
 	}
 	"Default"
 	{
