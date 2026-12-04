@@ -436,6 +436,7 @@ public void __pl_rankme_SetNTVOptional()
 	MarkNativeAsOptional("RankMe_GetWeaponStats");
 	MarkNativeAsOptional("RankMe_GetHitbox");
 	MarkNativeAsOptional("RankMe_IsPlayerLoaded");
+	MarkNativeAsOptional("RankMe_GetProjectedMVPCount");
 }
 
 /*********************************************************
@@ -512,6 +513,7 @@ native void RankMe_GetHitbox(int client, int[] hitbox_return);
  * @return			If the client is loaded
  *********************************************************/
 native void RankMe_IsPlayerLoaded(int client);
+native int RankMe_GetProjectedMVPCount(int client);
 
 /**********************************************************************
  * When a player has been loaded

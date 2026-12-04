@@ -1271,6 +1271,10 @@ bool DR_GrenadePhaseAllowed(int client, bool continuing = false)
     if (g_bBombPlanted && GetClientTeam(client) == CS_TEAM_CT
         && (task == DEFUSE_BOMB || task == FIND_TICKING_BOMB || task == GUARD_BOMB_DEFUSER))
         return false;
+    if (!continuing && g_bBombPlanted && GetClientTeam(client) == CS_TEAM_CT && !HasRetakeReplayBudget(client))
+        return false;
+    if (!continuing && GetEntProp(client, Prop_Send, "m_bIsScoped"))
+        return false;
     if (BotMimic_IsPlayerMimicing(client) && (!continuing || !DR_MatchesGrenadePlayback(client)))
         return false;
     if ((!continuing || !g_DRGrenade[client].firstFrame) && !DR_GrenadeIdle(client))
