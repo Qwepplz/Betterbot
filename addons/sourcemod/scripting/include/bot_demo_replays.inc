@@ -442,18 +442,12 @@ bool DR_ValidID(const char[] id, bool action = false)
 
 bool DR_LoadMapCatalog()
 {
-    DR_OnRoundEnd();
-    delete g_DRCatalog;
     g_DRCatalog = new ArrayList(sizeof(DRRecord));
     for (int team = CS_TEAM_T; team <= CS_TEAM_CT; team++)
     {
-        delete g_DRActionIndex[team];
         g_DRActionIndex[team] = new ArrayList();
         for (int kind = 0; kind < 4; kind++)
-        {
-            delete g_DRGrenadeIndex[team][kind];
             g_DRGrenadeIndex[team][kind] = new ArrayList();
-        }
     }
     char map[64], path[PLATFORM_MAX_PATH];
     GetCurrentMap(map, sizeof(map));

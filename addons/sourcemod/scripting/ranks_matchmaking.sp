@@ -347,7 +347,7 @@ public Action Event_RoundStart(Event event, const char[] name, bool dontBroadcas
 	if (playerManager != -1)
 		WriteRanksToPlayerManager(playerManager, true);
 
-	CreateTimer(0.2, Timer_RevealAllRanks, _, TIMER_FLAG_NO_MAPCHANGE);
+	CreateTimer(0.2, Timer_RevealAllRanks);
 
 	return Plugin_Continue;
 }

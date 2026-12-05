@@ -14,7 +14,6 @@ enum RankMeMatchState
 	RankMeMatch_Idle,
 	RankMeMatch_WaitingForFirstRound,
 	RankMeMatch_Live,
-	RankMeMatch_ResultPending,
 };
 
 enum RankMeRoundState
@@ -82,10 +81,6 @@ enum struct RankMePendingSettlement
 
 RankMeMatchState g_RankMeMatchState;
 RankMePendingSettlement g_RankMePendingSettlement[MAXPLAYERS + 1];
-int g_iRankMeMatchGeneration;
-int g_iRankMeResultTick;
-int g_iRankMeWinningTeam;
-int g_iRankMeRoundMargin;
 
 RankMeRoundState g_RankMeRoundState;
 RankMeMatchPlayer g_RankMeMatchPlayers[RANKME_MATCH_SIZE];
@@ -106,7 +101,6 @@ int g_iRankMeDefuseUnits;
 
 void ResetRankMeMatch()
 {
-	g_iRankMeMatchGeneration++;
 	g_RankMeMatchState = RankMeMatch_Idle;
 	g_RankMeRoundState = RankMeRound_Idle;
 }
@@ -601,13 +595,6 @@ bool TryStartRankMeMatch(int tTeam)
 	if (!g_bEnabled || !g_cvarGatherStats.BoolValue)
 		return false;
 
-	if (GetFeatureStatus(FeatureType_Native, "Get5_GetMapNumber") != FeatureStatus_Available) {
-		LogError("[RankMe] Cannot capture the match roster: Get5 map native unavailable");
-		return false;
-	}
-	if (Get5_GetMapNumber() != 0)
-		return false;
-
 	RankMeMatchPlayer emptyPlayer;
 	int count;
 	int teamCounts[2];
@@ -689,20 +676,12 @@ public void Get5_OnRoundStart(Handle event)
 		StartRankMeRound(tTeam);
 }
 
-public void OnMapEnd()
-{
-	ResetRankMeMatch();
-}
-
-
 #define RANKME_SCORE_MIN (-RANKME_SCORE_MAX - 1)
 
-public void Get5_OnMapResult(Handle event)
+public void Get5_OnSeriesResult(Handle event)
 {
-	if (g_RankMeMatchState != RankMeMatch_Live)
-		return;
-
-	if (!g_bEnabled || !g_cvarGatherStats.BoolValue || !IsRankMeGet5Live()
+	if (g_RankMeMatchState != RankMeMatch_Live || !g_bEnabled || !g_cvarGatherStats.BoolValue
+		|| !IsRankMeGet5Live()
 		|| GetFeatureStatus(FeatureType_Native, "Get5_GetMapNumber") != FeatureStatus_Available
 		|| GetFeatureStatus(FeatureType_Native, "Get5_CSTeamToGet5Team") != FeatureStatus_Available
 		|| Get5_GetMapNumber() != 1) {
@@ -724,32 +703,10 @@ public void Get5_OnMapResult(Handle event)
 		return;
 	}
 
+	int roundMargin = tScore > ctScore ? tScore - ctScore : ctScore - tScore;
 	FinishRankMeRound();
-	g_iRankMeWinningTeam = winner;
-	g_iRankMeRoundMargin = tScore > ctScore ? tScore - ctScore : ctScore - tScore;
-	g_iRankMeResultTick = GetGameTickCount();
-	g_RankMeMatchState = RankMeMatch_ResultPending;
-	RequestFrame(DiscardRankMeResult, g_iRankMeMatchGeneration);
-}
-
-public void DiscardRankMeResult(any generation)
-{
-	if (g_RankMeMatchState == RankMeMatch_ResultPending && generation == g_iRankMeMatchGeneration)
-		ResetRankMeMatch();
-}
-
-public void Get5_OnSeriesResult(Handle event)
-{
-	bool settle = g_RankMeMatchState == RankMeMatch_ResultPending
-		&& g_iRankMeResultTick == GetGameTickCount()
-		&& GetFeatureStatus(FeatureType_Native, "Get5_GetMapNumber") == FeatureStatus_Available
-		&& Get5_GetMapNumber() == 1;
-	int winner = g_iRankMeWinningTeam;
-	int roundMargin = g_iRankMeRoundMargin;
 	ResetRankMeMatch();
-
-	if (settle)
-		CommitRankMeMatchResult(winner, roundMargin);
+	CommitRankMeMatchResult(winner, roundMargin);
 }
 
 void LogRankMeMatchSqlError(const char[] operation)

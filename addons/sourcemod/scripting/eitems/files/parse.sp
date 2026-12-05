@@ -100,13 +100,6 @@ public void ParseData(JSON json)
     Call_Finish();
 
     CheckHibernation(true);
-    //CreateTimer(60.0, Timer_ParseFinished, _, TIMER_FLAG_NO_MAPCHANGE);
-}
-
-public Action Timer_ParseFinished(Handle timer)
-{
-    CheckHibernation(true);
-    return Plugin_Continue;
 }
 
 public void ParseWeapons(JSONArray array)

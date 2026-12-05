@@ -159,6 +159,8 @@ public void OnPluginStart()
 		return;
 	}
 	
+	g_aMapWeapons = new ArrayList();
+
 	HookEvent("player_spawn", Event_PlayerSpawn, EventHookMode_Pre);
 	HookEvent("player_death", Event_PlayerDeath, EventHookMode_Pre);
 	HookEvent("round_start", Event_OnRoundStart);
@@ -493,20 +495,6 @@ Action OnEndOfMatchAllPlayersData(UserMsg iMsgId, Protobuf hMessage, const int[]
 		}
 	}
 	return Plugin_Changed;
-}
-
-public void OnMapStart()
-{
-	if(g_aMapWeapons != null)
-	{
-		delete g_aMapWeapons;
-		g_aMapWeapons = null;
-	}
-
-	g_aMapWeapons = new ArrayList();
-	
-	g_iNextIDLow = 2048;
-	g_iNextIDHigh = 16384;
 }
 
 public Action Event_MusicKitMVP(Event event, const char[] name, bool dontBroadcast)

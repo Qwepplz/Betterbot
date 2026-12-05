@@ -402,6 +402,8 @@ public void OnPluginStart()
 
     LoadSDK();
     LoadDetours();
+	g_smHumanTeammateColors = new StringMap();
+	Array_Fill(g_iPlayerColor, sizeof(g_iPlayerColor), -1);
 	InitializeMapRuntime();
 
     RegServerCmd("team", Command_Team);
@@ -533,7 +535,6 @@ public void OnMapStart()
 {
     if (GameRules_GetProp("m_bBombPlanted") != 0) g_DRTPostPlantBlocked = true;
     RequestFrame(DR_LoadCatalogFrame);
-	ResetAllBotReactions("map_start");
 	InitializeMapRuntime();
 }
 
@@ -554,7 +555,7 @@ void HookPlayerResourceEntity()
 		g_iPlayerResourceEntity = -1;
 		g_iPlayerResourceRetryCount = 0;
 		g_bPlayerResourceRetryLogged = false;
-		g_hPlayerResourceRetryTimer = CreateTimer(1.0, Timer_TryHookPlayerResourceEntity, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+		g_hPlayerResourceRetryTimer = CreateTimer(1.0, Timer_TryHookPlayerResourceEntity, _, TIMER_REPEAT);
 		return;
 	}
 
@@ -591,14 +592,12 @@ void InitializeMapRuntime()
     g_bIsHostageScenario = (FindEntityByClassname(-1, "func_hostage_rescue") != -1);
 
 	if (g_hCheckPlayerTimer == null)
-		g_hCheckPlayerTimer = CreateTimer(1.0, Timer_CheckPlayer, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+		g_hCheckPlayerTimer = CreateTimer(1.0, Timer_CheckPlayer, _, TIMER_REPEAT);
 
 	if (g_hMoveToBombTimer == null)
-		g_hMoveToBombTimer = CreateTimer(0.1, Timer_MoveToBomb, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+		g_hMoveToBombTimer = CreateTimer(0.1, Timer_MoveToBomb, _, TIMER_REPEAT);
 
 	HookPlayerResourceEntity();
-
-	ResetTeammateColorAssignments();
 
 	for (int i = 1; i <= MaxClients; i++)
 	{
@@ -1807,34 +1806,6 @@ void CollectCheapDroppers(ArrayList aTeamBots, int iTeam)
     SortADTArrayCustom(aTeamBots, Sort_BotMoneyDesc);
 }
 
-void SafeDeleteTimer(Handle &hTimer)
-{
-	delete hTimer;
-	hTimer = null;
-}
-
-public void OnMapEnd()
-{
-    DR_OnRoundEnd();
-	ResetAllBotReactions("map_end");
-	ResetBombTiming();
-	ClearLooseBombRescue();
-	g_iLooseBombDropperSerial = 0;
-	ResetRoundDrops();
-	SafeDeleteTimer(g_hCheckPlayerTimer);
-	SafeDeleteTimer(g_hMoveToBombTimer);
-	SafeDeleteTimer(g_hPlayerResourceRetryTimer);
-	SafeDeleteTimer(g_hDropWeaponsTimer);
-
-	g_iPlayerResourceRetryCount = 0;
-	g_bPlayerResourceRetryLogged = false;
-
-	if (g_iPlayerResourceEntity != -1 && IsValidEntity(g_iPlayerResourceEntity))
-		SDKUnhook(g_iPlayerResourceEntity, SDKHook_ThinkPost, OnThinkPost);
-
-	g_iPlayerResourceEntity = -1;
-}
-
 public void OnPluginEnd()
 {
     DR_OnRoundEnd();
@@ -1860,13 +1831,13 @@ public void OnClientPutInServer(int iClient)
 		return;
 
 	InitializeClientProfileData(iClient);
-	CreateTimer(0.2, Timer_RefreshPlayerResourceData, GetClientUserId(iClient), TIMER_FLAG_NO_MAPCHANGE);
+	CreateTimer(0.2, Timer_RefreshPlayerResourceData, GetClientUserId(iClient));
 }
 
 public void OnClientPostAdminCheck(int iClient)
 {
 	InitializeClientProfileData(iClient);
-	CreateTimer(0.2, Timer_RefreshPlayerResourceData, GetClientUserId(iClient), TIMER_FLAG_NO_MAPCHANGE);
+	CreateTimer(0.2, Timer_RefreshPlayerResourceData, GetClientUserId(iClient));
 }
 
 void InitializeClientProfileData(int iClient)
@@ -2065,7 +2036,7 @@ public void OnRoundStart(Event eEvent, const char[] szName, bool bDontBroadcast)
 	g_iAvgMoneyCT = GetTeamAverageMoney(CS_TEAM_CT);
 
 	if (g_bIsCompetitive && g_hDropWeaponsTimer == null)
-		g_hDropWeaponsTimer = CreateTimer(0.5, Timer_DropWeapons, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+		g_hDropWeaponsTimer = CreateTimer(0.5, Timer_DropWeapons, _, TIMER_REPEAT);
 }
 
 public void OnRoundEnd(Event eEvent, const char[] szName, bool bDontBroadcast)
@@ -3341,7 +3312,7 @@ public void OnPlayerTeam(Event eEvent, const char[] szName, bool bDontBroadcast)
 	ResetClientBombTiming(iClient);
 	ResetBotReaction(iClient, "team_changed");
     DR_ResetClient(iClient);
-	CreateTimer(0.2, Timer_RefreshPlayerResourceData, GetClientUserId(iClient), TIMER_FLAG_NO_MAPCHANGE);
+	CreateTimer(0.2, Timer_RefreshPlayerResourceData, GetClientUserId(iClient));
 }
 
 public void OnClientDisconnect(int iClient)
@@ -4873,13 +4844,6 @@ stock void SetDisposition(int iClient, DispositionType eDisposition)
 		return;
 
 	SetEntData(iClient, g_iBotDispositionOffset, eDisposition);
-}
-
-void ResetTeammateColorAssignments()
-{
-	delete g_smHumanTeammateColors;
-	g_smHumanTeammateColors = new StringMap();
-	Array_Fill(g_iPlayerColor, MaxClients + 1, -1);
 }
 
 bool GetHumanTeammateColorKey(int iClient, char[] szKey, int iSize)

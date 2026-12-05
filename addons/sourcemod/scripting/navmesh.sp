@@ -388,8 +388,6 @@ public void OnPluginStart()
 
 public void OnMapStart()
 {
-	NavMeshDestroy();
-
 	char sMap[256];
 	GetCurrentMap(sMap, sizeof(sMap));
 
@@ -1036,40 +1034,8 @@ int g_AreaVisibleAreasListStartIndex = 0;
 
 bool NavMeshLoad(const char[] sMapName)
 {
-	g_hNavMeshAreas.Clear();
-	g_hNavMeshAreaConnections.Clear();
-	g_hNavMeshAreaIncomingConnections.Clear();
-	g_hNavMeshAreaEncounterPaths.Clear();
-	g_hNavMeshAreaHidingSpots.Clear();
-	g_hNavMeshAreaLadderConnections.Clear();
-	g_hNavMeshLadders.Clear();
-
-	g_hNavMeshAreaIdToIndexMap.Clear();
-	g_hNavMeshHidingSpotIdToIndexMap.Clear();
-	g_hNavMeshLadderIdToIndexMap.Clear();
-
 	g_flNavMeshExtentLow[0] = LowExtent; g_flNavMeshExtentLow[1] = LowExtent;
 	g_flNavMeshExtentHigh[0] = HighExtent; g_flNavMeshExtentHigh[1] = HighExtent;
-
-	g_AreaConnectionsListStartIndex = 0;
-	g_AreaHidingSpotsListStartIndex = 0;
-	g_AreaEncounterPathsListStartIndex = 0;
-	g_AreaEncounterSpotsListStartIndex = 0;
-	g_AreaLadderConnectionsListStartIndex = 0;
-	g_AreaVisibleAreasListStartIndex = 0;
-
-	switch (GetEngineVersion())
-	{
-		case Engine_CSGO, Engine_CSS:
-		{
-			g_hCSNavAreaApproachInfo.Clear();
-		}
-		case Engine_Left4Dead2:
-		{
-			strcopy(g_TerrorNavMeshZombiePopulation, sizeof(g_TerrorNavMeshZombiePopulation), "");
-			g_TerrorNavMeshNavMaxViewDistance = 0.0;
-		}
-	}
 
 	char sNavFilePath[PLATFORM_MAX_PATH];
 	Format(sNavFilePath, sizeof(sNavFilePath), "maps\\%s.nav", sMapName);
@@ -2197,47 +2163,6 @@ bool NavMeshLoadCustomData(File hFile, int iNavVersion, int iNavSubVersion)
 	return true;
 }
 
-void NavMeshDestroy()
-{
-	g_hNavMeshPlaces.Clear();
-	g_hNavMeshAreas.Clear();
-	g_hNavMeshAreaConnections.Clear();
-	g_hNavMeshAreaIncomingConnections.Clear();
-	g_hNavMeshAreaHidingSpots.Clear();
-	g_hNavMeshAreaEncounterPaths.Clear();
-	g_hNavMeshAreaEncounterSpots.Clear();
-	g_hNavMeshAreaLadderConnections.Clear();
-	g_hNavMeshAreaVisibleAreas.Clear();
-	g_hNavMeshLadders.Clear();
-
-	g_hNavMeshGrid.Clear();
-	g_hNavMeshGridLists.Clear();
-
-	g_iNavMeshMagicNumber = 0;
-	g_iNavMeshVersion = 0;
-	g_iNavMeshSubVersion = 0;
-	g_iNavMeshSaveBSPSize = 0;
-	g_bNavMeshAnalyzed = false;
-
-	g_bNavMeshBuilt = false;
-
-	g_iNavMeshAreaOpenListIndex = -1;
-	g_iNavMeshAreaOpenListTailIndex = -1;
-	g_iNavMeshAreaMasterMarker = 0;
-
-	g_hNavMeshAreaIdToIndexMap.Clear();
-	g_hNavMeshHidingSpotIdToIndexMap.Clear();
-	g_hNavMeshLadderIdToIndexMap.Clear();
-
-	switch (GetEngineVersion())
-	{
-		case Engine_CSGO, Engine_CSS:
-		{
-			g_hCSNavAreaApproachInfo.Clear();
-		}
-	}
-}
-
 void NavMeshPostLoad(bool success)
 {
 	if (success)
@@ -2268,9 +2193,6 @@ void NavMeshPostLoad(bool success)
 
 void NavMeshGridAllocate(float flMinX, float flMaxX, float flMinY, float flMaxY)
 {
-	g_hNavMeshGrid.Clear();
-	g_hNavMeshGridLists.Clear();
-
 	g_flNavMeshMinX = flMinX;
 	g_flNavMeshMinY = flMinY;
 

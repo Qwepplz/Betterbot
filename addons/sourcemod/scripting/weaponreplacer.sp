@@ -115,7 +115,7 @@ public Action CS_OnBuyCommand(int client, const char[] weapon)
         return Plugin_Handled;
 
     DataPack pack;
-    CreateDataTimer(0.1, Timer_ReplaceM4A4, pack, TIMER_FLAG_NO_MAPCHANGE);
+    CreateDataTimer(0.1, Timer_ReplaceM4A4, pack);
     pack.WriteCell(GetClientUserId(client));
     pack.WriteCell(g_WeaponReplacementRoundSerial);
     return Plugin_Handled;

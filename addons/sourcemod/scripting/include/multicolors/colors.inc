@@ -45,7 +45,7 @@ enum C_Colors {
 char C_Tag[][] = {"{default}", "{darkred}", "{green}", "{lightgreen}", "{red}", "{blue}", "{olive}", "{lime}", "{lightred}", "{purple}", "{grey}", "{yellow}", "{orange}", "{bluegrey}", "{lightblue}", "{darkblue}", "{grey2}", "{orchid}", "{lightred2}"};
 char C_TagCode[][] = {"\x01", "\x02", "\x04", "\x03", "\x03", "\x03", "\x05", "\x06", "\x07", "\x03", "\x08", "\x09", "\x10", "\x0A", "\x0B", "\x0C", "\x0D", "\x0E", "\x0F"};
 bool C_TagReqSayText2[] = {false, false, false, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false};
-bool C_EventIsHooked;
+bool C_ProfileInitialized;
 bool C_SkipList[MAXPLAYERS+1];
 
 /* Game default profile */
@@ -272,10 +272,10 @@ stock void C_RemoveTags(char[] szMessage, int maxlength) {
  * @return			 	True when color is supported, otherwise false
  */
 stock bool C_ColorAllowed(C_Colors color) {
-	if (!C_EventIsHooked) {
+	if (!C_ProfileInitialized) {
 		C_SetupProfile();
 
-		C_EventIsHooked = true;
+		C_ProfileInitialized = true;
 	}
 
 	return C_Profile_Colors[color];
@@ -290,10 +290,10 @@ stock bool C_ColorAllowed(C_Colors color) {
  * @noreturn
  */
 stock void C_ReplaceColor(C_Colors color, C_Colors newColor) {
-	if (!C_EventIsHooked) {
+	if (!C_ProfileInitialized) {
 		C_SetupProfile();
 
-		C_EventIsHooked = true;
+		C_ProfileInitialized = true;
 	}
 
 	C_Profile_Colors[color] = C_Profile_Colors[newColor];
@@ -331,12 +331,10 @@ stock void C_SkipNextClient(int client) {
  * On error/Errors:   If there is more then one team color is used an error will be thrown.
  */
 stock int C_Format(char[] szMessage, int maxlength, int author = NO_INDEX) {
-	/* Hook event for auto profile setup on map start */
-	if (!C_EventIsHooked) {
+	if (!C_ProfileInitialized) {
 		C_SetupProfile();
-		HookEvent("server_spawn", C_Event_MapStart, EventHookMode_PostNoCopy);
 
-		C_EventIsHooked = true;
+		C_ProfileInitialized = true;
 	}
 
 	int iRandomPlayer = NO_INDEX;
@@ -565,14 +563,6 @@ stock void C_SetupProfile() {
 			C_Profile_TeamIndex[Color_Blue] = 3;
 			C_Profile_SayText2 = true;
 		}
-	}
-}
-
-public void  C_Event_MapStart(Event event, const char[] name, bool dontBroadcast) {
-	C_SetupProfile();
-
-	for (int i = 1; i <= MaxClients; ++i) {
-		C_SkipList[i] = false;
 	}
 }
 

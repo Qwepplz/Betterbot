@@ -778,7 +778,7 @@ int AgentChoosed(Menu menu, MenuAction action, any client, int selection)
 						g_hTimer[client] = null;
 					}
 
-					g_hTimer[client] = CreateTimer(cv_PreviewDuration.FloatValue, Timer_SetBackMode, client, TIMER_FLAG_NO_MAPCHANGE);
+					g_hTimer[client] = CreateTimer(cv_PreviewDuration.FloatValue, Timer_SetBackMode, client);
 				}
 			}
 		}

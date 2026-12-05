@@ -13,35 +13,18 @@ int g_iKASTRounds[MAXPLAYERS+1];       // Total KAST rounds accumulated per play
 bool g_bKASTRound[MAXPLAYERS+1];       // Whether this player has KAST credit this round
 float g_fDeathTime[MAXPLAYERS+1];      // When this player died this round
 int g_iKilledBy[MAXPLAYERS+1];         // Who killed this player this round
-bool g_bEnablePlugin;
 Handle g_hDatabase;
 
 public void OnPluginStart()
-{	
-	CheckGameMode();
-	
-	if (!g_bEnablePlugin)
+{
+	if (FindConVar("game_mode").IntValue != 1 || FindConVar("game_type").IntValue != 0)
 		return;
-		
+
 	ConnectDatabase();
 	
 	HookEventEx("round_start", OnRoundStart);
 	HookEventEx("player_death", OnPlayerDeath);
 	HookEventEx("cs_win_panel_match", OnWinPanelMatch);
-}
-
-/**
- * Re-check game mode on each map start.
- * Handles cases where game_mode/game_type change between maps.
- */
-public void OnMapStart()
-{
-	CheckGameMode();
-}
-
-void CheckGameMode()
-{
-	g_bEnablePlugin = FindConVar("game_mode").IntValue == 1 && FindConVar("game_type").IntValue == 0;
 }
 
 void ConnectDatabase()
@@ -105,9 +88,9 @@ void ConnectDatabase()
 
 public void OnClientPostAdminCheck(int iClient)
 {
-	if (!g_bEnablePlugin)
+	if (g_hDatabase == null)
 		return;
-		
+
 	g_iKASTRounds[iClient] = 0;
 	g_iDeaths[iClient] = 0;
 	g_bKASTRound[iClient] = false;
@@ -135,9 +118,6 @@ public void OnRoundStart(Event hEvent, char[] szName, bool bDontBroadcast)
  */
 public void OnPlayerDeath(Event hEvent, char[] szName, bool bDontBroadcast)
 {
-	if (!g_bEnablePlugin)
-		return;
-
 	int iVictim = GetClientOfUserId(hEvent.GetInt("userid"));
 	int iAttacker = GetClientOfUserId(hEvent.GetInt("attacker"));
 	int iAssister = GetClientOfUserId(hEvent.GetInt("assister"));
@@ -181,9 +161,9 @@ public void OnPlayerDeath(Event hEvent, char[] szName, bool bDontBroadcast)
  */
 public Action CS_OnTerminateRound(float& fDelay, CSRoundEndReason& eReason)
 {
-	if (!g_bEnablePlugin)
+	if (g_hDatabase == null)
 		return Plugin_Continue;
-		
+
 	for (int iClient = 1; iClient <= MaxClients; iClient++)
 	{
 		if (!IsClientInGame(iClient))
@@ -206,7 +186,7 @@ public Action CS_OnTerminateRound(float& fDelay, CSRoundEndReason& eReason)
 
 public void OnWinPanelMatch(Event hEvent, char[] szName, bool bDontBroadcast)
 {
-	CreateTimer(0.1, Timer_Delay, _, TIMER_FLAG_NO_MAPCHANGE);
+	CreateTimer(0.1, Timer_Delay);
 }
 
 public Action Timer_Delay(Handle hTimer)

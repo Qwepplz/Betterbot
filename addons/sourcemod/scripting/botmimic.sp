@@ -115,7 +115,7 @@ int g_PlaybackSerial[MAXPLAYERS+1];
 int g_PlaybackInstance[MAXPLAYERS+1];
 bool g_FirstFramePending[MAXPLAYERS+1];
 bool g_AlignStartPending[MAXPLAYERS+1];
-bool g_MapEnding;
+bool g_PluginEnding;
 bool g_RejectingStart[MAXPLAYERS+1];
 bool g_StopContextActive[MAXPLAYERS+1];
 bool g_StopReachedEnd[MAXPLAYERS+1];
@@ -282,36 +282,8 @@ public void OnLibraryRemoved(const char[] name)
 
 public void OnMapStart()
 {
-    g_MapEnding = false;
-    for (int client = 1; client <= MaxClients; client++)
-        g_AlignStartPending[client] = false;
-	// Clear old records for old map
-	int iSize = g_hSortedRecordList.Length;
-	char sPath[PLATFORM_MAX_PATH];
-	FileHeader iFileHeader;
-	ArrayList hAdditionalTeleport;
-	for(int i=0;i<iSize;i++)
-	{
-		g_hSortedRecordList.GetString(i, sPath, sizeof(sPath));
-		if (!g_hLoadedRecords.GetArray(sPath, iFileHeader, sizeof(FileHeader)))
-		{
-			LogError("Internal state error. %s was in the sorted list, but not in the actual storage.", sPath);
-			continue;
-		}
-		if(iFileHeader.FH_frames != null)
-			delete iFileHeader.FH_frames;
-		if(iFileHeader.FH_bookmarks != null)
-			delete iFileHeader.FH_bookmarks;
-		if(g_hLoadedRecordsAdditionalTeleport.GetValue(sPath, hAdditionalTeleport))
-			delete hAdditionalTeleport;
-	}
-	g_hLoadedRecords.Clear();
-	g_hLoadedRecordsAdditionalTeleport.Clear();
-	g_hLoadedRecordsCategory.Clear();
-	g_hSortedRecordList.Clear();
-	g_hSortedCategoryList.Clear();
-	
 	// Create our record directory
+	char sPath[PLATFORM_MAX_PATH];
 	BuildPath(Path_SM, sPath, sizeof(sPath), DEFAULT_RECORD_FOLDER);
 	if(!DirExists(sPath))
 		CreateDirectory(sPath, 511);
@@ -343,17 +315,12 @@ public void OnMapStart()
 	delete hDir;
 }
 
-public void OnMapEnd()
+public void OnPluginEnd()
 {
-    g_MapEnding = true;
+    g_PluginEnding = true;
     for (int client = 1; client <= MaxClients; client++)
         if (g_hBotMimicsRecord[client] != null)
             StopMimicPlayback(client);
-}
-
-public void OnPluginEnd()
-{
-    OnMapEnd();
 }
 
 public void OnClientPutInServer(int client)
@@ -1428,7 +1395,7 @@ BMError PlayRecord(int client, const char[] path, int &instance, int startFrame 
     instance = 0;
     if (alignStart && startFrame != 0)
         return BM_BadParameter;
-    if (g_MapEnding || g_RejectingStart[client])
+    if (g_PluginEnding || g_RejectingStart[client])
         return BM_BadClient;
     if (startFrame < 0 || (mode != BMPlayback_Legacy && mode != BMPlayback_LiveInput))
         return BM_BadParameter;
@@ -1447,7 +1414,7 @@ BMError PlayRecord(int client, const char[] path, int &instance, int startFrame 
         if (g_hBotMimicsRecord[client] != null)
             return BM_NoError;
     }
-    if (g_MapEnding || !IsClientInGame(client))
+    if (g_PluginEnding || !IsClientInGame(client))
         return BM_BadClient;
     // A stop forward can release the final reference to the cached frames.
     g_hLoadedRecords.GetArray(path, iFileHeader, sizeof(FileHeader));
