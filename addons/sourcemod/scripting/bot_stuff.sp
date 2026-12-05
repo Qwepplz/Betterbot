@@ -140,7 +140,6 @@ bool g_bIsProBot[MAXPLAYERS+1], g_bUncrouch[MAXPLAYERS+1], g_bSaveLocked[MAXPLAY
 float g_fSaveConditionSince[MAXPLAYERS+1];
 float g_fSaveTarget[MAXPLAYERS+1][3];
 float g_fSaveNextRepathAt[MAXPLAYERS+1], g_fSaveNextMoveAt[MAXPLAYERS+1];
-float g_fSaveTargetSetTime[MAXPLAYERS+1];
 float g_fSaveLastProgressDist[MAXPLAYERS+1];
 float g_fSaveLastProgressTime[MAXPLAYERS+1];
 bool g_bSaveSettled[MAXPLAYERS+1];
@@ -1734,13 +1733,16 @@ void AssignDrops(ArrayList aBotsT, ArrayList aBotsCT, bool &bNeedDropT, bool &bN
             || GetEntProp(iClient, Prop_Send, "m_iAccount") >= 3000)
             continue;
 
-        int floorWeapon = FindNearbyDropForReceiver(iClient);
-        if (floorWeapon != -1)
+        if (!cheap)
         {
-            BindDropClaim(g_DropDelivery[iClient], iClient, floorWeapon);
-            TryCollectReservedDrop(iClient, floorWeapon);
-            ConfirmDropReceipt(iClient);
-            continue;
+            int floorWeapon = FindNearbyDropForReceiver(iClient);
+            if (floorWeapon != -1)
+            {
+                BindDropClaim(g_DropDelivery[iClient], iClient, floorWeapon);
+                TryCollectReservedDrop(iClient, floorWeapon);
+                ConfirmDropReceipt(iClient);
+                continue;
+            }
         }
         ArrayList aTeamBots = team == CS_TEAM_T ? aBotsT : aBotsCT;
         if (!aTeamBots.Length)
@@ -4210,7 +4212,6 @@ bool GetSaveMoveTarget(int iClient, float fTarget[3])
 
 	g_bSaveTargetValid[iClient] = true;
 	g_fSaveNextRepathAt[iClient] = fNow + RETAKE_SAVE_REPATH_INTERVAL;
-	g_fSaveTargetSetTime[iClient] = fNow;
 	g_fSaveLastProgressDist[iClient] = GetVectorDistance(g_fBotOrigin[iClient], g_fSaveTarget[iClient]);
 	g_fSaveLastProgressTime[iClient] = fNow;
 	Array_Copy(g_fSaveTarget[iClient], fTarget, 3);
@@ -4226,7 +4227,6 @@ void ResetClientSaveTarget(int iClient)
 	g_bSaveSettled[iClient] = false;
 	g_fSaveNextRepathAt[iClient] = 0.0;
 	g_fSaveNextMoveAt[iClient] = 0.0;
-	g_fSaveTargetSetTime[iClient] = 0.0;
 	g_fSaveLastProgressDist[iClient] = 0.0;
 	g_fSaveLastProgressTime[iClient] = 0.0;
 	g_fSaveTarget[iClient][0] = 0.0;

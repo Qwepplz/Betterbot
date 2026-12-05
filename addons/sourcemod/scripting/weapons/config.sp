@@ -18,12 +18,9 @@
 public void ReadConfig() {
   delete g_smWeaponIndex;
   g_smWeaponIndex = new StringMap();
-  delete g_smWeaponDefIndex;
-  g_smWeaponDefIndex = new StringMap();
 
   for (int i = 0; i < sizeof(g_WeaponClasses); i++) {
     g_smWeaponIndex.SetValue(g_WeaponClasses[i], i);
-    g_smWeaponDefIndex.SetValue(g_WeaponClasses[i], g_iWeaponDefIndex[i]);
   }
 
   char languages[][] = {"english", "schinese"};

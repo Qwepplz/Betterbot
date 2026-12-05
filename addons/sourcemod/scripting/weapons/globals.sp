@@ -205,4 +205,3 @@ Menu menuWeapons[MAX_LANG][sizeof(g_WeaponClasses)];
 Menu menuKnife;
 
 StringMap g_smWeaponIndex;
-StringMap g_smWeaponDefIndex;

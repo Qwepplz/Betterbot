@@ -13,7 +13,6 @@ ConVar g_cvarChatTriggers;
 ConVar g_cvarDaysToNotShowOnRank;
 ConVar g_cvarDumpDB;
 ConVar g_cvarEnabled;
-ConVar g_cvarDebugLog;
 ConVar g_cvarFfa;
 ConVar g_cvarGatherStats;
 ConVar g_cvarMinimalKills;
@@ -41,7 +40,6 @@ bool g_bAnnounceTopConnectChat;
 bool g_bAnnounceTopConnectHint;
 bool g_bChatChange;
 bool g_bChatTriggers;
-bool g_bDebugLog;
 bool g_bDumpDB;
 bool g_bEnabled;
 bool g_bFfa;
@@ -69,7 +67,6 @@ int g_AutoPurge;
 void CreateCvars()
 {
 	g_cvarEnabled = CreateConVar("rankme_enabled", "1", "Is RankMe enabled? 1 = true 0 = false", _, true, 0.0, true, 1.0);
-	g_cvarDebugLog = CreateConVar("rankme_debug_log", "0", "Enable debug logging? 1 = true 0 = false", _, true, 0.0, true, 1.0);
 	g_cvarAutopurge = CreateConVar("rankme_autopurge", "0", "Auto-Purge inactive players? X = Days  0 = Off", _, true, 0.0);
 	g_cvarPointsStart = CreateConVar("rankme_points_start", "1000", "Starting points", _, true, 0.0);
 	g_cvarMinimalKills = CreateConVar("rankme_minimal_kills", "0", "Minimal kills for entering the rank", _, true, 0.0);
@@ -140,7 +137,6 @@ void GetCvarValues()
 	g_bShowBotsOnRank = g_cvarShowBotsOnRank.BoolValue;
 	g_RankBy = g_cvarRankBy.IntValue;
 	g_bEnabled = g_cvarEnabled.BoolValue;
-	g_bDebugLog = g_cvarDebugLog.BoolValue;
 	g_bChatChange = g_cvarChatChange.BoolValue;
 	g_bShowRankAll = g_cvarShowRankAll.BoolValue;
 	g_fRankAllTimer = g_cvarRankAllTimer.FloatValue;

@@ -124,20 +124,6 @@ stock bool IsKnife(int entity) {
   return false;
 }
 
-stock int DefIndexByClass(char[] class) {
-  if (StrEqual(class, "weapon_knife")) {
-    return 42;
-  }
-  if (StrEqual(class, "weapon_knife_t")) {
-    return 59;
-  }
-  int index;
-  g_smWeaponDefIndex.GetValue(class, index);
-  if (index > -1)
-    return index;
-  return 0;
-}
-
 stock void RemoveWeaponPrefix(const char[] source, char[] output, int size) {
   strcopy(output, size, source[7]);
 }
