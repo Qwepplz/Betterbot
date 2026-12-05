@@ -152,7 +152,6 @@ bool g_DRTPostPlantBlocked;
 bool g_DRTeamRolled[4];
 bool g_DRTeamAccepted[4];
 bool g_DRTeamStarted[4];
-char g_DRTeamSource[4][128];
 
 void DR_CancelTaskRefresh(int client)
 {
@@ -361,7 +360,6 @@ void DR_CheckOpeningFinished(int team)
     }
     g_DRTeamAccepted[team] = false;
     g_DRTeamStarted[team] = false;
-    g_DRTeamSource[team][0] = '\0';
 }
 
 bool DR_GrenadeUsedThisRound(int team, const char[] path)
@@ -382,7 +380,6 @@ void DR_OnRoundStart()
         g_DRTeamRolled[team] = false;
         g_DRTeamAccepted[team] = false;
         g_DRTeamStarted[team] = false;
-        g_DRTeamSource[team][0] = '\0';
     }
     for (int client = 1; client <= MaxClients; client++)
     {
@@ -418,7 +415,6 @@ void DR_BlockTReplays()
     g_DRTeamRolled[CS_TEAM_T] = true;
     g_DRTeamAccepted[CS_TEAM_T] = false;
     g_DRTeamStarted[CS_TEAM_T] = false;
-    g_DRTeamSource[CS_TEAM_T][0] = '\0';
     for (int client = 1; client <= MaxClients; client++)
     {
         if (!IsClientInGame(client) || GetClientTeam(client) != CS_TEAM_T) continue;
@@ -733,14 +729,15 @@ int DR_FindOpeningClient(int team, DRRecord role, const bool used[MAXPLAYERS + 1
 
 
 
-void DR_AssignOpening(int team)
+bool DR_AssignOpening(int team)
 {
     if (!DR_FormalRound() || !g_bFreezetimeEnd || g_bBombPlanted || g_DRCatalog == null || g_DRTeamRolled[team]
         || (team == CS_TEAM_T && g_DRTPostPlantBlocked))
-        return;
+        return false;
     bool pistol = DR_IsPistolRound(GameRules_GetProp("m_totalRoundsPlayed"), g_cvMaxRounds.IntValue,
         GameRules_GetProp("m_nOvertimePlaying") != 0);
-    ArrayList groups = new ArrayList(ByteCountToCells(128));
+    char sourceRound[128];
+    ArrayList groups = new ArrayList(ByteCountToCells(sizeof(sourceRound)));
     bool used[MAXPLAYERS + 1];
     for (int i = 0; i < g_DRCatalog.Length; i++)
     {
@@ -754,17 +751,17 @@ void DR_AssignOpening(int team)
     if (groups.Length == 0)
     {
         delete groups;
-        return;
+        return false;
     }
     int roll = GetRandomInt(0, 99);
     g_DRTeamAccepted[team] = DR_AcceptRoll(roll, DR_OPENING_CHANCE);
     if (g_DRTeamAccepted[team])
-        groups.GetString(GetRandomInt(0, groups.Length - 1), g_DRTeamSource[team], sizeof(g_DRTeamSource[]));
+        groups.GetString(GetRandomInt(0, groups.Length - 1), sourceRound, sizeof(sourceRound));
     delete groups;
     PrintToServer("[DemoReplay] opening_roll round=%d team=%d roll=%d accepted=%d source=%s",
-        g_DRRoundSerial, team, roll, g_DRTeamAccepted[team], g_DRTeamSource[team]);
+        g_DRRoundSerial, team, roll, g_DRTeamAccepted[team], sourceRound);
     if (!g_DRTeamAccepted[team])
-        return;
+        return false;
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < g_DRCatalog.Length; i++)
         {
@@ -773,13 +770,13 @@ void DR_AssignOpening(int team)
             int utility;
             for (int kind = 0; kind < 4; kind++) utility += record.grenades[kind];
             if (!record.opening || record.team != team || record.pistol != pistol
-                || !StrEqual(record.sourceRound, g_DRTeamSource[team]) || (pass == 0) != (utility > 0))
+                || !StrEqual(record.sourceRound, sourceRound) || (pass == 0) != (utility > 0))
                 continue;
             int client = DR_FindOpeningClient(team, record, used);
             if (client == 0)
             {
                 DR_ClearOpeningTeam(team, "opening_assignment_failed");
-                return;
+                return true;
             }
             used[client] = true;
             g_DRClient[client].controlEpoch = DR_BeginControl(client);
@@ -792,6 +789,7 @@ void DR_AssignOpening(int team)
             PrintToServer("[DemoReplay] opening_assigned round=%d serial=%d rec=%s",
                 g_DRRoundSerial, GetClientSerial(client), record.id);
         }
+    return true;
 }
 
 bool DR_HandleOpening(int client, bool enemyVisible)

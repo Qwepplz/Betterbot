@@ -39,14 +39,22 @@ native Get5State Get5_GetGameState();
 native int Get5_GetMapNumber();
 native int Get5_CSTeamToGet5Team(int csTeam);
 
-static const char g_sSqliteCreate[] = "CREATE TABLE IF NOT EXISTS `%s` (id INTEGER PRIMARY KEY, steam VARCHAR(40) NOT NULL, name TEXT, lastip TEXT, score NUMERIC, kills NUMERIC, deaths NUMERIC, assists NUMERIC, suicides NUMERIC, tk NUMERIC, shots NUMERIC, hits NUMERIC, headshots NUMERIC, connected NUMERIC, rounds_tr NUMERIC, rounds_ct NUMERIC, lastconnect NUMERIC,knife NUMERIC,glock NUMERIC,hkp2000 NUMERIC,usp_silencer NUMERIC,p250 NUMERIC,deagle NUMERIC,elite NUMERIC,fiveseven NUMERIC,tec9 NUMERIC,cz75a NUMERIC,revolver NUMERIC,nova NUMERIC,xm1014 NUMERIC,mag7 NUMERIC,sawedoff NUMERIC,bizon NUMERIC,mac10 NUMERIC,mp9 NUMERIC,mp7 NUMERIC,ump45 NUMERIC,p90 NUMERIC,galilar NUMERIC,ak47 NUMERIC,scar20 NUMERIC,famas NUMERIC,m4a1 NUMERIC,m4a1_silencer NUMERIC,aug NUMERIC,ssg08 NUMERIC,sg556 NUMERIC,awp NUMERIC,g3sg1 NUMERIC,m249 NUMERIC,negev NUMERIC,hegrenade NUMERIC,flashbang NUMERIC,smokegrenade NUMERIC,inferno NUMERIC,decoy NUMERIC,taser NUMERIC,mp5sd NUMERIC,breachcharge NUMERIC,head NUMERIC, chest NUMERIC, stomach NUMERIC, left_arm NUMERIC, right_arm NUMERIC, left_leg NUMERIC, right_leg NUMERIC,c4_planted NUMERIC,c4_exploded NUMERIC,c4_defused NUMERIC,ct_win NUMERIC, tr_win NUMERIC, hostages_rescued NUMERIC, vip_killed NUMERIC, vip_escaped NUMERIC, vip_played NUMERIC, mvp NUMERIC, damage NUMERIC, match_win NUMERIC, match_draw NUMERIC, match_lose NUMERIC, first_blood NUMERIC, no_scope NUMERIC, no_scope_dis NUMERIC, thru_smoke NUMERIC, blind NUMERIC, assist_flash NUMERIC, assist_team_flash NUMERIC, assist_team_kill NUMERIC, wallbang NUMERIC)";
-static const char g_sMysqlCreate[] = "CREATE TABLE IF NOT EXISTS `%s` (id INTEGER PRIMARY KEY, steam TEXT, name TEXT, lastip TEXT, score NUMERIC, kills NUMERIC, deaths NUMERIC, assists NUMERIC, suicides NUMERIC, tk NUMERIC, shots NUMERIC, hits NUMERIC, headshots NUMERIC, connected NUMERIC, rounds_tr NUMERIC, rounds_ct NUMERIC, lastconnect NUMERIC,knife NUMERIC,glock NUMERIC,hkp2000 NUMERIC,usp_silencer NUMERIC,p250 NUMERIC,deagle NUMERIC,elite NUMERIC,fiveseven NUMERIC,tec9 NUMERIC,cz75a NUMERIC,revolver NUMERIC,nova NUMERIC,xm1014 NUMERIC,mag7 NUMERIC,sawedoff NUMERIC,bizon NUMERIC,mac10 NUMERIC,mp9 NUMERIC,mp7 NUMERIC,ump45 NUMERIC,p90 NUMERIC,galilar NUMERIC,ak47 NUMERIC,scar20 NUMERIC,famas NUMERIC,m4a1 NUMERIC,m4a1_silencer NUMERIC,aug NUMERIC,ssg08 NUMERIC,sg556 NUMERIC,awp NUMERIC,g3sg1 NUMERIC,m249 NUMERIC,negev NUMERIC,hegrenade NUMERIC,flashbang NUMERIC,smokegrenade NUMERIC,inferno NUMERIC,decoy NUMERIC,taser NUMERIC,mp5sd NUMERIC,breachcharge NUMERIC,head NUMERIC, chest NUMERIC, stomach NUMERIC, left_arm NUMERIC, right_arm NUMERIC, left_leg NUMERIC, right_leg NUMERIC,c4_planted NUMERIC,c4_exploded NUMERIC,c4_defused NUMERIC,ct_win NUMERIC, tr_win NUMERIC, hostages_rescued NUMERIC, vip_killed NUMERIC, vip_escaped NUMERIC, vip_played NUMERIC, mvp NUMERIC, damage NUMERIC, match_win NUMERIC, match_draw NUMERIC, match_lose NUMERIC, first_blood NUMERIC, no_scope NUMERIC, no_scope_dis NUMERIC, thru_smoke NUMERIC, blind NUMERIC, assist_flash NUMERIC, assist_team_flash NUMERIC, assist_team_kill NUMERIC, wallbang NUMERIC) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci";
-static const char g_sSqlInsert[] = "INSERT INTO `%s` SELECT NULL,'%s','%s','%s','%d','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0' FROM (SELECT 1) AS new_record LEFT JOIN `%s` AS existing_record ON %s WHERE existing_record.id IS NULL;";
+static const char g_sSqliteCreate[] = "CREATE TABLE IF NOT EXISTS `%s` (id INTEGER PRIMARY KEY, steam VARCHAR(40) NOT NULL, name TEXT, lastip TEXT, score NUMERIC, kills NUMERIC, deaths NUMERIC, assists NUMERIC, suicides NUMERIC, tk NUMERIC, shots NUMERIC, hits NUMERIC, headshots NUMERIC, connected NUMERIC, rounds_tr NUMERIC, rounds_ct NUMERIC, lastconnect NUMERIC,knife NUMERIC,glock NUMERIC,hkp2000 NUMERIC,usp_silencer NUMERIC,p250 NUMERIC,deagle NUMERIC,elite NUMERIC,fiveseven NUMERIC,tec9 NUMERIC,cz75a NUMERIC,revolver NUMERIC,nova NUMERIC,xm1014 NUMERIC,mag7 NUMERIC,sawedoff NUMERIC,bizon NUMERIC,mac10 NUMERIC,mp9 NUMERIC,mp7 NUMERIC,ump45 NUMERIC,p90 NUMERIC,galilar NUMERIC,ak47 NUMERIC,scar20 NUMERIC,famas NUMERIC,m4a1 NUMERIC,m4a1_silencer NUMERIC,aug NUMERIC,ssg08 NUMERIC,sg556 NUMERIC,awp NUMERIC,g3sg1 NUMERIC,m249 NUMERIC,negev NUMERIC,hegrenade NUMERIC,flashbang NUMERIC,smokegrenade NUMERIC,inferno NUMERIC,decoy NUMERIC,taser NUMERIC,mp5sd NUMERIC,breachcharge NUMERIC,head NUMERIC, chest NUMERIC, stomach NUMERIC, left_arm NUMERIC, right_arm NUMERIC, left_leg NUMERIC, right_leg NUMERIC,c4_planted NUMERIC,c4_exploded NUMERIC,c4_defused NUMERIC,ct_win NUMERIC, tr_win NUMERIC, hostages_rescued NUMERIC, vip_killed NUMERIC, vip_escaped NUMERIC, vip_played NUMERIC, mvp NUMERIC, damage NUMERIC, match_win NUMERIC, match_draw NUMERIC, match_lose NUMERIC, first_blood NUMERIC, no_scope NUMERIC, no_scope_dis NUMERIC, thru_smoke NUMERIC, blind NUMERIC, assist_flash NUMERIC, assist_team_flash NUMERIC, assist_team_kill NUMERIC, wallbang NUMERIC);";
+static const char g_sRankMeColumns[] =
+	"id,steam,name,lastip,score,kills,deaths,assists,suicides,tk,shots,hits,headshots,connected,rounds_tr,rounds_ct,lastconnect," ...
+	"knife,glock,hkp2000,usp_silencer,p250,deagle,elite,fiveseven,tec9,cz75a,revolver,nova,xm1014,mag7,sawedoff,bizon," ...
+	"mac10,mp9,mp7,ump45,p90,galilar,ak47,scar20,famas,m4a1,m4a1_silencer,aug,ssg08," ...
+	"sg556,awp,g3sg1,m249,negev,hegrenade,flashbang,smokegrenade,inferno,decoy,taser,mp5sd,breachcharge," ...
+	"head,chest,stomach,left_arm,right_arm,left_leg,right_leg," ...
+	"c4_planted,c4_exploded,c4_defused,ct_win,tr_win,hostages_rescued,vip_killed,vip_escaped,vip_played,mvp,damage,match_win,match_draw,match_lose," ...
+	"first_blood,no_scope,no_scope_dis,thru_smoke,blind,assist_flash,assist_team_flash,assist_team_kill,wallbang";
+static const char g_sMysqlCreate[] = "CREATE TABLE IF NOT EXISTS `%s` (id INTEGER AUTO_INCREMENT PRIMARY KEY, steam VARCHAR(40), name TEXT, lastip TEXT, score NUMERIC, kills NUMERIC, deaths NUMERIC, assists NUMERIC, suicides NUMERIC, tk NUMERIC, shots NUMERIC, hits NUMERIC, headshots NUMERIC, connected NUMERIC, rounds_tr NUMERIC, rounds_ct NUMERIC, lastconnect NUMERIC,knife NUMERIC,glock NUMERIC,hkp2000 NUMERIC,usp_silencer NUMERIC,p250 NUMERIC,deagle NUMERIC,elite NUMERIC,fiveseven NUMERIC,tec9 NUMERIC,cz75a NUMERIC,revolver NUMERIC,nova NUMERIC,xm1014 NUMERIC,mag7 NUMERIC,sawedoff NUMERIC,bizon NUMERIC,mac10 NUMERIC,mp9 NUMERIC,mp7 NUMERIC,ump45 NUMERIC,p90 NUMERIC,galilar NUMERIC,ak47 NUMERIC,scar20 NUMERIC,famas NUMERIC,m4a1 NUMERIC,m4a1_silencer NUMERIC,aug NUMERIC,ssg08 NUMERIC,sg556 NUMERIC,awp NUMERIC,g3sg1 NUMERIC,m249 NUMERIC,negev NUMERIC,hegrenade NUMERIC,flashbang NUMERIC,smokegrenade NUMERIC,inferno NUMERIC,decoy NUMERIC,taser NUMERIC,mp5sd NUMERIC,breachcharge NUMERIC,head NUMERIC, chest NUMERIC, stomach NUMERIC, left_arm NUMERIC, right_arm NUMERIC, left_leg NUMERIC, right_leg NUMERIC,c4_planted NUMERIC,c4_exploded NUMERIC,c4_defused NUMERIC,ct_win NUMERIC, tr_win NUMERIC, hostages_rescued NUMERIC, vip_killed NUMERIC, vip_escaped NUMERIC, vip_played NUMERIC, mvp NUMERIC, damage NUMERIC, match_win NUMERIC, match_draw NUMERIC, match_lose NUMERIC, first_blood NUMERIC, no_scope NUMERIC, no_scope_dis NUMERIC, thru_smoke NUMERIC, blind NUMERIC, assist_flash NUMERIC, assist_team_flash NUMERIC, assist_team_kill NUMERIC, wallbang NUMERIC) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci";
+static const char g_sSqlInsert[] = "INSERT INTO `%s` (%s) SELECT NULL,'%s','%s','%s','%d','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0','0' FROM (SELECT 1) AS new_record LEFT JOIN `%s` AS existing_record ON %s WHERE existing_record.id IS NULL;";
 
 static const char g_sSqlSaveBase[] = "UPDATE `%s` SET kills = '%i', deaths='%i', assists='%i',suicides='%i',tk='%i',shots='%i',hits='%i',headshots='%i', rounds_tr = '%i', rounds_ct = '%i',lastip='%s',name='%s'%s,head='%i',chest='%i', stomach='%i',left_arm='%i',right_arm='%i',left_leg='%i',right_leg='%i' WHERE id = %d;";
 static const char g_sSqlSave2Base[] = "UPDATE `%s` SET c4_planted='%i',c4_exploded='%i',c4_defused='%i',ct_win='%i',tr_win='%i', hostages_rescued='%i',vip_killed = '%d',vip_escaped = '%d',vip_played = '%d', mvp='%i', damage='%i', first_blood='%i', no_scope='%i', no_scope_dis='%i', thru_smoke='%i', blind='%i', assist_flash='%i', assist_team_flash='%i', assist_team_kill='%i', wallbang='%i', lastconnect='%i', connected='%i' WHERE id = %d;";
 
-static const char g_sSqlRetrieveClient[] = "SELECT * FROM `%s` WHERE %s ORDER BY id LIMIT 1;";
+static const char g_sSqlRetrieveClient[] = "SELECT %s FROM `%s` WHERE %s ORDER BY id LIMIT 1;";
 static const char g_sSqlRemoveDuplicateSQLite[] = "DELETE FROM `%s` WHERE id IN (SELECT newer.id FROM `%s` AS newer JOIN `%s` AS older ON older.id < newer.id AND (%s));";
 static const char g_sSqlRemoveDuplicateMySQL[] = "DELETE newer FROM `%s` AS newer JOIN `%s` AS older ON older.id < newer.id AND (%s);";
 stock const char g_sWeaponsNamesGame[42][] =  { "knife", "glock", "hkp2000", "usp_silencer", "p250", "deagle", "elite", "fiveseven", "tec9", "cz75a", "revolver", "nova", "xm1014", "mag7", "sawedoff", "bizon", "mac10", "mp9", "mp7", "ump45", "p90", "galilar", "ak47", "scar20", "famas", "m4a1", "m4a1_silencer", "aug", "ssg08", "sg556", "awp", "g3sg1", "m249", "negev", "hegrenade", "flashbang", "smokegrenade", "inferno", "decoy", "taser", "mp5sd", "breachcharge"};
@@ -54,6 +62,8 @@ stock const char g_sWeaponsNamesFull[42][] =  { "WeaponName_knife", "WeaponName_
 
 char g_sSQLTable[200];
 Handle g_hStatsDb;
+Handle g_hRankMeReconnectTimer;
+bool g_bRankMeConfigPending;
 bool OnDB[MAXPLAYERS + 1];
 int g_iRankMeRecordId[MAXPLAYERS + 1];
 int g_iRankMeLoadGeneration[MAXPLAYERS + 1];
@@ -63,11 +73,6 @@ STATS_NAMES g_aStats[MAXPLAYERS + 1];
 WEAPONS_ENUM g_aWeapons[MAXPLAYERS + 1];
 HITBOXES g_aHitBox[MAXPLAYERS + 1];
 int g_TotalPlayers;
-Handle g_hErrorLog = INVALID_HANDLE;
-bool g_bErrorHandlingEnabled;
-int g_iErrorCount;
-int g_iMaxErrors = 50;
-
 Handle g_fwdOnPlayerLoaded;
 Handle g_fwdOnPlayerSaved;
 
@@ -252,8 +257,6 @@ public void OnPluginStart() {
 	/* Hide chat */
 	hidechatcookie = RegClientCookie("rankme_hidechat", "Hide rankme chat messages", CookieAccess_Private);
 
-	InitializeErrorHandling();
-
 	for (int i = 1; i <= MaxClients; i++) {
 		if (IsClientConnected(i) && !IsFakeClient(i)) {
 			RefreshRankMeClientLanguage(i);
@@ -263,22 +266,25 @@ public void OnPluginStart() {
 
 public void OnConVarChanged_Database(Handle convar, const char[] oldValue, const char[] newValue)
 {
-	DB_Connect();
+	if (DB_Connect() && g_bRankMeConfigPending)
+		FinishRankMeDatabaseConfig();
 }
 
-void DB_Connect()
+bool DB_Connect()
 {
 	char table[sizeof(g_sSQLTable)];
 	g_cvarSQLTable.GetString(table, sizeof(table));
 	bool useMysql = g_cvarMysql.BoolValue;
 	bool storageChanged = useMysql != g_bMysql || !StrEqual(table, g_sSQLTable);
 	if (g_hStatsDb != INVALID_HANDLE && !storageChanged)
-		return;
+		return true;
 
 	if (storageChanged) {
 		ResetRankMeMatch();
 		for (int client = 1; client <= MaxClients; client++) {
 			ClearRankMePendingSettlement(client);
+			OnDB[client] = false;
+			g_iRankMeRecordId[client] = 0;
 			g_aSession[client].MVP = 0;
 		}
 	}
@@ -296,7 +302,11 @@ void DB_Connect()
 
 	if (g_hStatsDb == INVALID_HANDLE)
 	{
-		SetFailState("[RankMe] Unable to connect to the database (%s)", sError);
+		if (g_hRankMeReconnectTimer == null)
+			SetFailState("[RankMe] Unable to connect to the database (%s)", sError);
+		else
+			LogError("[RankMe] Unable to connect to the database (%s)", sError);
+		return false;
 	}
 
 	// SQL_LockDatabase is redundent for SQL_SetCharset
@@ -304,52 +314,111 @@ void DB_Connect()
 		SQL_SetCharset(g_hStatsDb, "utf8");
 	}
 
-	char sQuery[9999];
-
-	if(g_bMysql)
-	{
-		Format(sQuery, sizeof(sQuery), g_sMysqlCreate, g_sSQLTable);
-	}else{
-		Format(sQuery, sizeof(sQuery), g_sSqliteCreate, g_sSQLTable);
-	}
 	SQL_LockDatabase(g_hStatsDb);
-	SQL_FastQuery(g_hStatsDb, sQuery);
+	bool initialized = EnsureRankMeSchema() && DropLegacyRankMeSteamIndex();
+	if (!initialized)
+		SQL_GetError(g_hStatsDb, sError, sizeof(sError));
+	SQL_UnlockDatabase(g_hStatsDb);
 
-	Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` MODIFY id INTEGER AUTO_INCREMENT", g_sSQLTable);
-	SQL_FastQuery(g_hStatsDb, sQuery);
+	if (!initialized) {
+		LogError("[RankMe] Cannot initialize the database schema: %s", sError);
+		HandleDatabaseError();
+		return false;
+	}
+
+	for (int client = 1; client <= MaxClients; client++) {
+		if (IsRankMeClient(client) && (storageChanged || !OnDB[client]))
+			OnClientPutInServer(client);
+	}
+	return true;
+}
+
+bool EnsureRankMeSchema()
+{
+	char query[2048];
+	FormatEx(query, sizeof(query), g_bMysql ? g_sMysqlCreate : g_sSqliteCreate, g_sSQLTable);
+	if (!SQL_FastQuery(g_hStatsDb, query))
+		return false;
+
+	if (g_bMysql)
+		FormatEx(query, sizeof(query), "SHOW COLUMNS FROM `%s`", g_sSQLTable);
+	else
+		FormatEx(query, sizeof(query), "PRAGMA table_info(`%s`)", g_sSQLTable);
+
+	DBResultSet columns = SQL_Query(g_hStatsDb, query);
+	if (columns == null)
+		return false;
 
 	static const char g_sAlterColumns[][] = {
 		"vip_killed", "vip_escaped", "vip_played",
 		"match_win", "match_draw", "match_lose",
 		"first_blood", "no_scope", "no_scope_dis",
 		"thru_smoke", "blind", "assist_flash",
-		"assist_team_flash", "assist_team_kill", "wallbang"
+		"assist_team_flash", "assist_team_kill", "wallbang",
+		"mp5sd", "breachcharge"
 	};
+	bool present[sizeof(g_sAlterColumns)];
+	bool alterId, alterSteam;
+	char name[64], definition[64];
+	while (SQL_FetchRow(columns)) {
+		SQL_FetchString(columns, g_bMysql ? 0 : 1, name, sizeof(name));
+		for (int i = 0; i < sizeof(g_sAlterColumns); i++) {
+			if (StrEqual(name, g_sAlterColumns[i], false)) {
+				present[i] = true;
+				break;
+			}
+		}
+		if (g_bMysql) {
+			if (StrEqual(name, "id", false)) {
+				SQL_FetchString(columns, 5, definition, sizeof(definition));
+				alterId = StrContains(definition, "auto_increment", false) == -1;
+			} else if (StrEqual(name, "steam", false)) {
+				SQL_FetchString(columns, 1, definition, sizeof(definition));
+				alterSteam = StrEqual(definition, "text", false);
+			}
+		}
+	}
+	delete columns;
+
+	if (alterId) {
+		FormatEx(query, sizeof(query), "ALTER TABLE `%s` MODIFY id INTEGER AUTO_INCREMENT", g_sSQLTable);
+		if (!SQL_FastQuery(g_hStatsDb, query))
+			return false;
+	}
 	for (int i = 0; i < sizeof(g_sAlterColumns); i++) {
-		Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` ADD COLUMN %s NUMERIC", g_sSQLTable, g_sAlterColumns[i]);
-		SQL_FastQuery(g_hStatsDb, sQuery);
-	}
+		if (present[i])
+			continue;
 
-	Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` ADD COLUMN mp5sd NUMERIC AFTER taser", g_sSQLTable);
-	SQL_FastQuery(g_hStatsDb, sQuery);
-	Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` ADD COLUMN breachcharge NUMERIC AFTER mp5sd", g_sSQLTable);
-	SQL_FastQuery(g_hStatsDb, sQuery);
-	Format(sQuery, sizeof(sQuery), "ALTER TABLE `%s` CHANGE steam steam VARCHAR(40)", g_sSQLTable);
-	SQL_FastQuery(g_hStatsDb, sQuery);
-	DropLegacyRankMeSteamIndex();
-	SQL_UnlockDatabase(g_hStatsDb);
-
-	for (int client = 1; client <= MaxClients; client++) {
-		if (IsRankMeClient(client) && (storageChanged || !OnDB[client]))
-			OnClientPutInServer(client);
+		FormatEx(query, sizeof(query), "ALTER TABLE `%s` ADD COLUMN %s NUMERIC", g_sSQLTable, g_sAlterColumns[i]);
+		if (g_bMysql) {
+			if (StrEqual(g_sAlterColumns[i], "mp5sd"))
+				StrCat(query, sizeof(query), " AFTER taser");
+			else if (StrEqual(g_sAlterColumns[i], "breachcharge"))
+				StrCat(query, sizeof(query), " AFTER mp5sd");
+		}
+		if (!SQL_FastQuery(g_hStatsDb, query))
+			return false;
 	}
+	if (alterSteam) {
+		FormatEx(query, sizeof(query), "ALTER TABLE `%s` CHANGE steam steam VARCHAR(40)", g_sSQLTable);
+		if (!SQL_FastQuery(g_hStatsDb, query))
+			return false;
+	}
+	return true;
 }
 
 public void OnConfigsExecuted() {
 	GetCvarValues();
 
-	DB_Connect();
-	char sQuery[1000];
+	g_bRankMeConfigPending = true;
+	if (DB_Connect())
+		FinishRankMeDatabaseConfig();
+}
+
+void FinishRankMeDatabaseConfig()
+{
+	g_bRankMeConfigPending = false;
+	char sQuery[2048];
 	if (g_AutoPurge > 0) {
 		int DeleteBefore = GetTime() - (g_AutoPurge * 86400);
 		Format(sQuery, sizeof(sQuery), "DELETE FROM `%s` WHERE lastconnect < '%d'", g_sSQLTable, DeleteBefore);
@@ -360,10 +429,9 @@ public void OnConfigsExecuted() {
 	SQL_TQuery(g_hStatsDb, SQL_GetPlayersCallback, sQuery);
 
 	BuildRankCache();
-	ValidateStartupConfiguration();
 }
 
-void DropLegacyRankMeSteamIndex()
+bool DropLegacyRankMeSteamIndex()
 {
 	char query[512];
 	if (g_bMysql)
@@ -372,12 +440,8 @@ void DropLegacyRankMeSteamIndex()
 		FormatEx(query, sizeof(query), "PRAGMA INDEX_LIST('%s')", g_sSQLTable);
 
 	DBResultSet indexes = SQL_Query(g_hStatsDb, query);
-	if (indexes == null) {
-		char error[256];
-		SQL_GetError(g_hStatsDb, error, sizeof(error));
-		LogError("[RankMe] Cannot check the legacy Steam index: %s", error);
-		return;
-	}
+	if (indexes == null)
+		return false;
 
 	bool found;
 	if (g_bMysql) {
@@ -395,18 +459,14 @@ void DropLegacyRankMeSteamIndex()
 	delete indexes;
 
 	if (!found)
-		return;
+		return true;
 
 	if (g_bMysql)
 		FormatEx(query, sizeof(query), "ALTER TABLE `%s` DROP INDEX steam", g_sSQLTable);
 	else
 		strcopy(query, sizeof(query), "DROP INDEX steam");
 
-	if (!SQL_FastQuery(g_hStatsDb, query)) {
-		char error[256];
-		SQL_GetError(g_hStatsDb, error, sizeof(error));
-		LogError("[RankMe] Cannot remove the legacy Steam index: %s", error);
-	}
+	return SQL_FastQuery(g_hStatsDb, query);
 }
 
 void BuildRankCache()
@@ -414,7 +474,7 @@ void BuildRankCache()
 	if (!g_bRankCache || g_hStatsDb == INVALID_HANDLE)
 		return;
 
-	char query[1000];
+	char query[2048];
 	MakeSelectQuery(query, sizeof(query));
 
 	if (g_RankMode == 1)
@@ -464,7 +524,7 @@ public void SQL_BuildRankCache(Handle owner, Handle hndl, const char[] error, an
 public void OnClientChangeName(Handle event, const char[] name, bool dontBroadcast)
 {
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
-	if (!g_bEnabled || !IsRankMeClient(client) || g_aClientSteam[client][0] == '\0')
+	if (!g_bEnabled || !IsRankMeClient(client) || IsFakeClient(client) || g_aClientSteam[client][0] == '\0')
 		return;
 
 	char newName[MAX_NAME_LENGTH];
@@ -1060,11 +1120,8 @@ public void OnClientPutInServer(int client)
 	if (g_hStatsDb != INVALID_HANDLE)
 		LoadPlayer(client);
 
-	if (IsRankMeBotIdentity(client)) {
-		CreateTimer(1.0, Timer_ReloadBotName, GetClientSerial(client), TIMER_FLAG_NO_MAPCHANGE);
-	} else {
+	if (!IsRankMeBotIdentity(client))
 		RefreshRankMeClientLanguage(client);
-	}
 	LoadHideChatPreference(client);
 }
 
@@ -1090,9 +1147,9 @@ void ResetRankMePlayerStats(int client)
 	g_aSession[client].CONNECTED = GetTime();
 }
 
-void LoadPlayer(int client, bool keepLoadingMVP = true)
+void LoadPlayer(int client)
 {
-	int loadingMVP = keepLoadingMVP && !OnDB[client] ? g_aSession[client].MVP : 0;
+	int loadingMVP = !OnDB[client] ? g_aSession[client].MVP : 0;
 	ResetRankMePlayerStats(client);
 	g_aStats[client].MVP = loadingMVP;
 	g_aSession[client].MVP = loadingMVP;
@@ -1153,9 +1210,9 @@ int ReadRankMeLoadRequest(DataPack request, bool &inserted)
 
 void QueueRankMeLoad(int client, bool inserted = false)
 {
-	char query[512], identityWhere[MAX_NAME_LENGTH * 2 + 48];
+	char query[2048], identityWhere[MAX_NAME_LENGTH * 2 + 48];
 	BuildRankMeIdentityWhere(client, identityWhere, sizeof(identityWhere));
-	FormatEx(query, sizeof(query), g_sSqlRetrieveClient, g_sSQLTable, identityWhere);
+	FormatEx(query, sizeof(query), g_sSqlRetrieveClient, g_sRankMeColumns, g_sSQLTable, identityWhere);
 	SQL_TQuery(g_hStatsDb, SQL_LoadPlayerCallback, query, CreateRankMeLoadRequest(client, inserted));
 }
 
@@ -1168,7 +1225,7 @@ public void SQL_ConfirmRankMeInsert(Handle owner, Handle hndl, const char[] erro
 
 	if (hndl == INVALID_HANDLE) {
 		LogError("[RankMe] Insert player failed: %s", error);
-		HandleDatabaseError(error, "");
+		HandleDatabaseError();
 		return;
 	}
 	QueueRankMeLoad(client, inserted);
@@ -1183,7 +1240,7 @@ public void SQL_LoadPlayerCallback(Handle owner, Handle hndl, const char[] error
 
 	if (hndl == INVALID_HANDLE) {
 		LogError("[RankMe] Load player failed: %s", error);
-		HandleDatabaseError(error, "");
+		HandleDatabaseError();
 		return;
 	}
 
@@ -1193,11 +1250,11 @@ public void SQL_LoadPlayerCallback(Handle owner, Handle hndl, const char[] error
 			return;
 		}
 
-		char query[1800], identityWhere[MAX_NAME_LENGTH * 2 + 48], escapedName[MAX_NAME_LENGTH * 2 + 1];
+		char query[4000], identityWhere[MAX_NAME_LENGTH * 2 + 48], escapedName[MAX_NAME_LENGTH * 2 + 1];
 		BuildRankMeIdentityWhere(client, identityWhere, sizeof(identityWhere));
 		SQL_EscapeString(g_hStatsDb, g_aClientName[client], escapedName, sizeof(escapedName));
-		FormatEx(query, sizeof(query), g_sSqlInsert, g_sSQLTable, g_aClientSteam[client], escapedName, g_aClientIp[client], g_PointsStart,
-			g_sSQLTable, identityWhere);
+		FormatEx(query, sizeof(query), g_sSqlInsert, g_sSQLTable, g_sRankMeColumns, g_aClientSteam[client], escapedName,
+			g_aClientIp[client], g_PointsStart, g_sSQLTable, identityWhere);
 		SQL_TQuery(g_hStatsDb, SQL_ConfirmRankMeInsert, query, CreateRankMeLoadRequest(client, true), DBPrio_High);
 		return;
 	}
@@ -1351,174 +1408,81 @@ public void OnClientDisconnect(int client)
 	ResetPlayerRuntimeData(client);
 }
 
-void InitializeErrorHandling()
+void HandleDatabaseError()
 {
-	g_bErrorHandlingEnabled = true;
-	g_iErrorCount = 0;
-	char path[PLATFORM_MAX_PATH];
-	BuildPath(Path_SM, path, sizeof(path), "logs/rankme_errors.log");
-	g_hErrorLog = OpenFile(path, "a");
-	if (g_hErrorLog == INVALID_HANDLE)
-	{
-		LogError("[RankMe] Failed to open error log file: %s", path);
-		g_bErrorHandlingEnabled = false;
-		return;
-	}
-	LogMessage("[RankMe] Error log opened: %s", path);
-}
-
-void LogErrorWithRecovery(const char[] error, const char[] context)
-{
-	if (!g_bErrorHandlingEnabled)
-		return;
-	g_iErrorCount++;
-	if (g_hErrorLog != INVALID_HANDLE)
-	{
-		char timestamp[64];
-		FormatTime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S", -1);
-		WriteFileLine(g_hErrorLog, "[%s] [%s] #%d %s", timestamp, context, g_iErrorCount, error);
-		FlushFile(g_hErrorLog);
-	}
-
-	LogError("[RankMe][%s][%d] %s", context, g_iErrorCount, error);
-	if (g_iErrorCount >= g_iMaxErrors)
-	{
-		LogError("[RankMe] Error recovery disabled after reaching the maximum error count (%d)", g_iMaxErrors);
-		g_bErrorHandlingEnabled = false;
-	}
-}
-
-void HandleDatabaseError(const char[] error, const char[] query)
-{
-	LogErrorWithRecovery(error, "Database");
-	if (query[0] != '\0')
-		LogErrorWithRecovery(query, "Database Query");
 	delete g_hStatsDb;
 	g_iRankMeCacheGeneration++;
 	for (int client = 1; client <= MaxClients; client++)
 		g_iRankMeLoadGeneration[client]++;
 
-	CreateTimer(5.0, Timer_ReconnectDatabase);
-}
-
-void ValidateStartupConfiguration()
-{
-	LogMessage("Validating RankMe configuration...");
-	bool valid = true;
-	if (g_MinimumPlayers < 0)
-	{
-		LogError("Invalid minimum players setting: %d", g_MinimumPlayers);
-		g_MinimumPlayers = 0;
-		valid = false;
-	}
-	if (g_DaysToNotShowOnRank < 0)
-	{
-		LogError("Invalid days to not show on rank setting: %d", g_DaysToNotShowOnRank);
-		g_DaysToNotShowOnRank = 0;
-		valid = false;
-	}
-	if (g_bDebugLog)
-		LogMessage("[RankMe] Debug logging enabled.");
-	if (valid)
-		LogMessage("Configuration validation passed.");
-	else
-	{
-		LogError("Configuration validation failed during startup. Some settings have been reset to defaults.");
-		LogError("Please check your configuration file and restart the plugin.");
-	}
+	if (g_hRankMeReconnectTimer == null)
+		g_hRankMeReconnectTimer = CreateTimer(5.0, Timer_ReconnectDatabase, 0, TIMER_REPEAT);
 }
 
 public Action Timer_ReconnectDatabase(Handle timer)
 {
-	if (g_hStatsDb == INVALID_HANDLE)
-	{
-		DB_Connect();
-		BuildRankCache();
+	if (g_hStatsDb == INVALID_HANDLE) {
+		if (!DB_Connect())
+			return Plugin_Continue;
+
+		if (g_bRankMeConfigPending)
+			FinishRankMeDatabaseConfig();
+		else
+			BuildRankCache();
 		LogMessage("[RankMe] Database reconnected successfully.");
 	}
+	g_hRankMeReconnectTimer = null;
 	return Plugin_Stop;
 }
 
-public Action Timer_ReloadBotName(Handle timer, int serial)
+public void DumpDB()
 {
-	int client = GetClientFromSerial(serial);
-	if (!IsRankMeClient(client) || !IsRankMeBotIdentity(client) || g_hStatsDb == INVALID_HANDLE)
-		return Plugin_Stop;
-
-	char name[MAX_NAME_LENGTH];
-	GetClientName(client, name, sizeof(name));
-	if (!StrEqual(name, g_aClientName[client]))
-		LoadPlayer(client, false);
-	return Plugin_Stop;
-}
-
-public void DumpDB() {
 	if (!g_bDumpDB || g_bMysql || g_hStatsDb == INVALID_HANDLE)
 		return;
-	char sQuery[1000];
-	FormatEx(sQuery, sizeof(sQuery), "SELECT * from `%s`", g_sSQLTable);
-	SQL_TQuery(g_hStatsDb, SQL_DumpCallback, sQuery);
+
+	char query[3072];
+	FormatEx(query, sizeof(query), "SELECT quote(%s)", g_sRankMeColumns);
+	ReplaceString(query, sizeof(query), ",", ") || ',' || quote(");
+	int offset = strlen(query);
+	FormatEx(query[offset], sizeof(query) - offset, " FROM `%s`", g_sSQLTable);
+
+	DataPack request = new DataPack();
+	request.WriteString(g_sSQLTable);
+	SQL_TQuery(g_hStatsDb, SQL_DumpCallback, query, request);
 }
 
-public void SQL_DumpCallback(Handle owner, Handle hndl, const char[] error, any Datapack) {
-	
-	if (hndl == INVALID_HANDLE)
-	{
+public void SQL_DumpCallback(Handle owner, Handle hndl, const char[] error, DataPack request)
+{
+	char table[sizeof(g_sSQLTable)];
+	request.Reset();
+	request.ReadString(table, sizeof(table));
+	delete request;
+
+	if (hndl == INVALID_HANDLE) {
 		LogError("[RankMe] Query Fail: %s", error);
 		PrintToServer(error);
 		return;
 	}
-	
-	Handle File1;
-	char fields_values[600];
-	char field[100];
-	char prepared_field[200];
-	
-	fields_values[0] = 0;
-	
-	File1 = OpenFile("rank.sql", "w");
-	if (File1 == INVALID_HANDLE) {
-		
+
+	File dump = OpenFile("rank.sql", "w");
+	if (dump == null) {
 		LogError("[RankMe] Unable to open dump file.");
-		
+		return;
 	}
-	int fields = SQL_GetFieldCount(hndl);
-	bool first;
-	
-	if(g_bMysql)
-	{
-		WriteFileLine(File1, g_sMysqlCreate, g_sSQLTable);
-		WriteFileLine(File1, "");
+
+	char insertPrefix[sizeof(g_sSQLTable) + sizeof(g_sRankMeColumns) + 32];
+	FormatEx(insertPrefix, sizeof(insertPrefix), "INSERT INTO `%s` (%s) VALUES (", table, g_sRankMeColumns);
+	bool written = dump.WriteLine(g_sSqliteCreate, table) && dump.WriteLine("");
+	while (written && SQL_FetchRow(hndl)) {
+		int size = SQL_FetchSize(hndl, 0) + 1;
+		char[] values = new char[size];
+		SQL_FetchString(hndl, 0, values, size);
+		written = dump.WriteString(insertPrefix, false) && dump.WriteString(values, false)
+			&& dump.WriteString(");\n", false);
 	}
-	
-	if(!g_bMysql)
-	{
-		WriteFileLine(File1, g_sSqliteCreate, g_sSQLTable);
-		WriteFileLine(File1, "");
-	}
-	
-	while (SQL_HasResultSet(hndl) && SQL_FetchRow(hndl))
-	{
-		field = "";
-		fields_values = "";
-		first = true;
-		for (int i = 0; i <= fields - 1; i++) {
-			SQL_FetchString(hndl, i, field, sizeof(field));
-			// ReplaceString(field, sizeof(field), "\\","\\\\",false);
-			// ReplaceString(field,sizeof(field),"\"", "\\\"", false);
-			SQL_EscapeString(g_hStatsDb, field, prepared_field, sizeof(prepared_field));
-			
-			if (first) {
-				Format(fields_values, sizeof(fields_values), "\"%s\"", prepared_field);
-				first = false;
-			}
-			else
-				Format(fields_values, sizeof(fields_values), "%s,\"%s\"", fields_values, prepared_field);
-		}
-		
-		WriteFileLine(File1, "INSERT INTO `%s` VALUES (%s);", g_sSQLTable, fields_values);
-	}
-	CloseHandle(File1);
+	if (!written)
+		LogError("[RankMe] Unable to write dump file.");
+	delete dump;
 }
 
 stock bool IsValidClient(int client, bool nobots = true)
@@ -1554,7 +1518,7 @@ stock void RankMePrintToChat(int client, const char[] format, any ...)
 stock void MakeSelectQuery(char[] sQuery, int strsize) {
 	
 	// Make basic query
-	Format(sQuery, strsize, "SELECT * FROM `%s` WHERE kills >= '%d'", g_sSQLTable, g_MinimalKills);
+	FormatEx(sQuery, strsize, "SELECT %s FROM `%s` WHERE kills >= '%d'", g_sRankMeColumns, g_sSQLTable, g_MinimalKills);
 	
 	// Append check for bots
 	if (!g_bShowBotsOnRank)
