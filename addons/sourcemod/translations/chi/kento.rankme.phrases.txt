@@ -2,7 +2,7 @@
 {
 	"MatchSettlement"
 	{
-		"chi"	"比赛结算。积分变化 {1}，当前积分 {2}。"
+		"chi"	"{GREEN}[Rankme]分数变化：{NORMAL}{1}{2}{NORMAL}={3}{4}"
 	}
 	"GotPointsBy"
 	{
