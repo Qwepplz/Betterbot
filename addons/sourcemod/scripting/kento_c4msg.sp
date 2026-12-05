@@ -185,7 +185,7 @@ public Action EventBombPlanted(Event event, const char[] name, bool dontBroadcas
     if (g_hCvarShowCountdown.BoolValue)
     {
         StopCountdownTimer();
-        g_hTimer_Countdown = CreateTimer(COUNTDOWN_INTERVAL, TimerCountdown, 0, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
+        g_hTimer_Countdown = CreateTimer(COUNTDOWN_INTERVAL, TimerCountdown, 0, TIMER_REPEAT);
     }
 
     return Plugin_Continue;

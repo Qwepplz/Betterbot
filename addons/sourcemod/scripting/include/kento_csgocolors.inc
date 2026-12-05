@@ -34,7 +34,7 @@ enum Colors
 char CTag[][] = 	  {"{NORMAL}", "{DARKRED}", "{PINK}", "{GREEN}", "{YELLOW}", "{LIGHTGREEN}", "{RED}", "{GRAY}",  "{BLUE}", "{DARKBLUE}", "{PURPLE}",  "{ORANGE}"};
 char CTagCode[][] =  {"\x01",  	"\x02",   	"\x03",   "\x04",     "\x09",  		"\x06",  	 "\x07",   "\x08",    "\x0B",    "\x0C",      "\x0E",	"\x10"};
 bool CTagReqSayText2[] = {false, false, false, false, false, false, false, false, false, false, false, false};
-bool CEventIsHooked = false;
+bool CProfileInitialized = false;
 bool CSkipList[MAXPLAYERS+1] = {false,...};
 
 /* Game default profile */
@@ -219,11 +219,11 @@ stock void CRemoveTags(char[] szMessage, int maxlength)
  */
 stock int CColorAllowed(Colors color)
 {
-	if (!CEventIsHooked)
+	if (!CProfileInitialized)
 	{
 		CSetupProfile();
 		
-		CEventIsHooked = true;
+		CProfileInitialized = true;
 	}
 	
 	return CProfile_Colors[color];
@@ -239,11 +239,11 @@ stock int CColorAllowed(Colors color)
  */
 stock void CReplaceColor(Colors color, Colors newColor)
 {
-	if (!CEventIsHooked)
+	if (!CProfileInitialized)
 	{
 		CSetupProfile();
 		
-		CEventIsHooked = true;
+		CProfileInitialized = true;
 	}
 	
 	CProfile_Colors[color] = CProfile_Colors[newColor];
@@ -286,13 +286,11 @@ stock int CFormat(char[] szMessage, int maxlength, int author=NO_INDEX)
 	
 	GetGameFolderName(szGameName, sizeof(szGameName));
 	
-	/* Hook event for auto profile setup on map start */
-	if (!CEventIsHooked)
+	if (!CProfileInitialized)
 	{
 		CSetupProfile();
-		HookEvent("server_spawn", CEvent_MapStart, EventHookMode_PostNoCopy);
 		
-		CEventIsHooked = true;
+		CProfileInitialized = true;
 	}
 	
 	int iRandomPlayer = NO_INDEX;
@@ -469,12 +467,4 @@ stock void CSetupProfile()
 			CProfile_SayText2 = true;
 		}
 	}
-}
-
-public void CEvent_MapStart(Handle event, const char[] name, bool dontBroadcast)
-{
-	CSetupProfile();
-	
-	for (int i = 1; i <= MaxClients; i++)
-		CSkipList[i] = false;
 }

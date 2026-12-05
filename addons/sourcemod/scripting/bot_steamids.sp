@@ -42,7 +42,7 @@ public Plugin myinfo =
 public void OnPluginStart()
 {
 	LoadBotInfo();
-	CreateTimer(0.1, Timer_ApplyAllBotSteamIDs, _, TIMER_FLAG_NO_MAPCHANGE);
+	CreateTimer(0.1, Timer_ApplyAllBotSteamIDs);
 }
 
 public APLRes AskPluginLoad2(Handle plugin, bool late, char[] error, int errMax)
@@ -57,17 +57,8 @@ public APLRes AskPluginLoad2(Handle plugin, bool late, char[] error, int errMax)
 	return APLRes_Success;
 }
 
-public void OnMapStart()
-{
-	LoadBotInfo();
-	CreateTimer(1.0, Timer_ApplyAllBotSteamIDs, _, TIMER_FLAG_NO_MAPCHANGE);
-}
-
 void LoadBotInfo()
 {
-	delete g_smBotSteamIDs;
-	delete g_smBotCrosshairs;
-	delete g_smBotNameAliases;
 	g_smBotSteamIDs = new StringMap();
 	g_smBotCrosshairs = new StringMap();
 	g_smBotNameAliases = new StringMap();
@@ -199,7 +190,7 @@ public void OnClientSettingsChanged(int client)
 public void OnClientPutInServer(int client)
 {
 	if (client > 0 && client <= MaxClients && IsClientConnected(client) && IsFakeClient(client))
-		CreateTimer(0.1, Timer_ApplyBotSteamID, GetClientUserId(client), TIMER_FLAG_NO_MAPCHANGE);
+		CreateTimer(0.1, Timer_ApplyBotSteamID, GetClientUserId(client));
 }
 
 public Action Timer_ApplyBotSteamID(Handle timer, int userid)

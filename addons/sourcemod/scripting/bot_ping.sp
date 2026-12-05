@@ -54,7 +54,6 @@ public void OnMapStart()
 {
 	g_iMaxClients		= MaxClients;
 	g_iPlayerManager	= FindEntityByClassname(g_iMaxClients + 1, g_szPlayerManager);
-	g_fTimer			= 0.0;
 }
 
 public void OnGameFrame()
