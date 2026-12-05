@@ -2,8 +2,8 @@
 {
 	"MatchSettlement"
 	{
-		"#format"	"{1:s},{2:d}"
-		"en"	"Match settled. Points changed by {1} to {2}."
+		"#format"	"{1:d},{2:s},{3:s},{4:d}"
+		"en"	"{GREEN}[Rankme] Score change: {NORMAL}{1}{2}{NORMAL}={3}{4}"
 	}
 	"GotPointsBy"
 	{

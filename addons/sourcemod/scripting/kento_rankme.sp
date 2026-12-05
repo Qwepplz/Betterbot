@@ -8,6 +8,7 @@
 #include <kento_csgocolors>
 #include <geoip>
 #include <sdktools>
+#include <sdkhooks>
 #include <cstrike>
 #include <clientprefs>
 #include <kento_rankme/rankme>
@@ -196,6 +197,7 @@ public void OnPluginStart() {
 	HookEventEx("vip_escaped", Event_VipEscaped);
 	HookEventEx("round_end", Event_RoundEnd);
 	HookEventEx("round_start", Event_RoundStart);
+	HookEventEx("round_freeze_end", Event_RoundFreezeEnd);
 	HookEventEx("round_mvp", Event_RoundMVP);
 	HookEventEx("player_changename", OnClientChangeName, EventHookMode_Pre);
 	HookEventEx("player_disconnect", Event_PlayerDisconnect, EventHookMode_Pre);
@@ -775,6 +777,7 @@ public void Event_RoundEnd(Handle event, const char[] name, bool dontBroadcast)
 		return;
 
 	int winner = GetEventInt(event, "winner");
+	EndRankMeRound(winner, view_as<CSRoundEndReason>(GetEventInt(event, "reason") - 1));
 	for (int client = 1; client <= MaxClients; client++) {
 		if (!IsRankMeClient(client))
 			continue;
@@ -815,12 +818,25 @@ public void Event_RoundStart(Handle event, const char[] name, bool dontBroadcast
 	}
 }
 
+public void Event_RoundFreezeEnd(Handle event, const char[] name, bool dontBroadcast)
+{
+	if (!ShouldGatherRankStats() || !StartRankMeRoundCombat())
+		return;
+
+	for (int client = 1; client <= MaxClients; client++) {
+		int player = FindRankMeRoundClient(client);
+		if (player >= 0)
+			CaptureRankMeRoundClient(player, client);
+	}
+}
+
 public void Event_BombPlanted(Handle event, const char[] name, bool dontBroadcast)
 {
 	if (!ShouldGatherRankStats())
 		return;
 
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
+	RecordRankMeBombPlant(FindRankMeRoundClient(client));
 	if (!IsRankMeClient(client))
 		return;
 
@@ -835,6 +851,7 @@ public void Event_BombDefused(Handle event, const char[] name, bool dontBroadcas
 		return;
 
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
+	RecordRankMeBombDefuse(FindRankMeRoundClient(client), GetRankMeBombTimeLeft(FindRankMePlantedBomb(false), GetGameTime()));
 	if (!IsRankMeClient(client))
 		return;
 
@@ -847,6 +864,7 @@ public void Event_BombExploded(Handle event, const char[] name, bool dontBroadca
 	if (!ShouldGatherRankStats())
 		return;
 
+	RecordRankMeBombExplosion();
 	int client = GetClientFromSerial(g_iRankMeBombPlanterSerial);
 	if (!IsRankMeClient(client))
 		return;
@@ -862,6 +880,9 @@ public void EventPlayerDeath(Handle event, const char[] name, bool dontBroadcast
 
 	int victim = GetClientOfUserId(GetEventInt(event, "userid"));
 	int attacker = GetClientOfUserId(GetEventInt(event, "attacker"));
+	int assister = GetClientOfUserId(GetEventInt(event, "assister"));
+	bool flash = GetEventBool(event, "assistedflash");
+	GatherRankMeRoundDeath(victim, attacker, assister, flash);
 	if (!IsRankMeClient(victim) || (attacker != 0 && !IsRankMeClient(attacker)))
 		return;
 
@@ -877,13 +898,6 @@ public void EventPlayerDeath(Handle event, const char[] name, bool dontBroadcast
 		g_aSession[victim].DEATHS++;
 		g_aStats[attacker].KILLS++;
 		g_aSession[attacker].KILLS++;
-
-		int matchVictim = FindRankMeMatchPlayer(victim);
-		if (matchVictim >= 0)
-			g_RankMeMatchPlayers[matchVictim].deaths++;
-		int matchAttacker = FindRankMeMatchPlayer(attacker);
-		if (matchAttacker >= 0)
-			g_RankMeMatchPlayers[matchAttacker].kills++;
 
 		char weapon[64];
 		GetEventString(event, "weapon", weapon, sizeof(weapon));
@@ -943,11 +957,9 @@ public void EventPlayerDeath(Handle event, const char[] name, bool dontBroadcast
 			g_TotalPlayers++;
 	}
 
-	int assister = GetClientOfUserId(GetEventInt(event, "assister"));
 	if (!IsRankMeClient(assister))
 		return;
 
-	bool flash = GetEventBool(event, "assistedflash");
 	if (!g_bFfa && victimTeam == GetClientTeam(assister)) {
 		if (flash) {
 			g_aStats[assister].ATF++;
@@ -972,6 +984,7 @@ public void EventPlayerHurt(Handle event, const char [] name, bool dontBroadcast
 		return;
 	int victim = GetClientOfUserId(GetEventInt(event, "userid"));
 	int attacker = GetClientOfUserId(GetEventInt(event, "attacker"));
+	GatherRankMeRoundHurt(event, victim, attacker);
 	if (!IsRankMeClient(attacker) || !IsRankMeClient(victim))
 		return;
 		
@@ -1114,6 +1127,8 @@ public void OnClientPutInServer(int client)
 	if (!IsRankMeClient(client))
 		return;
 
+	SDKUnhook(client, SDKHook_OnTakeDamage, RankMeOnTakeDamage);
+	SDKHook(client, SDKHook_OnTakeDamage, RankMeOnTakeDamage);
 	g_bRankMeBotIdentity[client] = IsFakeClient(client);
 	ResetPlayerRuntimeData(client);
 
@@ -1639,10 +1654,12 @@ void AnnounceRankConnect(int client)
 
 public void Event_PlayerDisconnect(Handle event, const char[] name, bool dontBroadcast)
 {
-	if(!g_bAnnounceDisconnect)
-		return;
-
 	int client = GetClientOfUserId(GetEventInt(event, "userid"));
+	if (client > 0)
+		DropRankMeRoundPlayer(GetClientSerial(client));
+
+	if (!g_bAnnounceDisconnect)
+		return;
 
 	if (!IsRankMeClient(client) || ShouldHideAnnounce(client))
 		return;
