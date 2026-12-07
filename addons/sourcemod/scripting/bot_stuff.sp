@@ -37,6 +37,7 @@
 #define RETAKE_SAVE_REACH_TIMEOUT 6.0
 #define RETAKE_SAVE_PROGRESS_THRESHOLD 64.0
 #define BOMB_MOVE_INTERVAL 0.5
+#define BOMB_RETAKE_YIELD_MIN_TIME 12.0
 #define CT_SAVE_COMMIT_MIN_BOMB_DISTANCE 1200.0
 #define CT_SAVE_COMMIT_DEFUSE_CANCEL_DISTANCE 500.0
 
@@ -108,10 +109,28 @@ bool g_bIsBombScenario, g_bIsHostageScenario, g_bFreezetimeEnd, g_bBombPlanted, 
 int g_iLooseBombOffset, g_iEntityHandleOffset;
 int g_iLooseBombDropperSerial;
 int g_iLooseBombRescueSerial, g_iLooseBombRescueRef;
+int g_iLooseBombSearchRef, g_iLooseBombSearchSerial;
+int g_iLooseBombTriedSerial[MAXPLAYERS+1];
 float g_fNextLooseBombRescueAt;
 bool g_bForceT, g_bForceCT;
 bool g_bUseCZ75[MAXPLAYERS+1], g_bUseUSP[MAXPLAYERS+1], g_bUseM4A1S[MAXPLAYERS+1], g_bDontSwitch[MAXPLAYERS+1];
 bool g_bHasGottenDrop[MAXPLAYERS+1], g_bBuyingCheapDrop[MAXPLAYERS+1], g_bDropWaitForNeutral[MAXPLAYERS+1];
+
+enum struct GroundWeaponCandidate
+{
+	int entRef;
+	char classname[64];
+}
+
+enum struct WeaponPickupCandidate
+{
+	int entRef;
+	float distanceSquared;
+	int order;
+}
+
+ArrayList g_GroundWeaponCandidates;
+int g_GroundWeaponCandidateTick = -1;
 
 enum struct DropOrder
 {
@@ -161,17 +180,14 @@ float g_fSniperRetreatCooldown[MAXPLAYERS+1];
 float g_fBombPos[3];
 int g_iPlantedBombRef, g_iMapBombRadiusOffset;
 float g_fNextBombPlanAt, g_fBombBlastRadius;
-bool g_bRetakeTooLate[MAXPLAYERS+1], g_bRetakeMustRun[MAXPLAYERS+1], g_bRetakeYield[MAXPLAYERS+1], g_bHoldDefuse[MAXPLAYERS+1];
-
-enum struct BombTravel
+bool g_bRetakeTooLate[MAXPLAYERS+1], g_bRetakeMustRun[MAXPLAYERS+1], g_bHoldDefuse[MAXPLAYERS+1];
+enum struct RetakeYield
 {
-	int bombRef;
-	int serial;
-	float checkedAt;
-	float origin[3];
-	float distance;
-	bool reachable;
+	int kitSerial;
+	float minTimeLeft;
 }
+
+RetakeYield g_RetakeYield[MAXPLAYERS+1];
 
 enum struct BombEscape
 {
@@ -184,7 +200,6 @@ enum struct BombEscape
 	bool contesting;
 }
 
-BombTravel g_BombTravel[MAXPLAYERS+1];
 BombEscape g_BombEscape[MAXPLAYERS+1];
 float g_fBombsitePositions[16][3];
 int g_iBombsiteCount;
@@ -230,6 +245,8 @@ int g_iAvgMoneyT, g_iAvgMoneyCT;
 float g_fLastNavUpdate[MAXPLAYERS+1][3];
 float g_fWeaponPickupCooldown[MAXPLAYERS+1];
 int g_iWeaponPickupRef[MAXPLAYERS+1], g_iWeaponPickupRule[MAXPLAYERS+1];
+ArrayList g_WeaponPickupCandidates[MAXPLAYERS+1];
+int g_iWeaponPickupCursor[MAXPLAYERS+1], g_iWeaponPickupScanRule[MAXPLAYERS+1];
 float g_fRetakeSaveDebugTime[MAXPLAYERS+1];
 float g_fAttackDebugTime[MAXPLAYERS+1];
 static const char g_szTopBotNames[][] =
@@ -333,6 +350,8 @@ enum GamePhase
 	GAMEPHASE_MAX
 }
 
+int g_DRRoundSerial;
+#include <bot_nav_work>
 #include <bot_demo_replays>
 
 public Plugin myinfo =
@@ -376,6 +395,7 @@ public void OnPluginStart()
     HookEventEx("round_start", OnRoundStart);
     HookEventEx("round_end", OnRoundEnd);
     HookEventEx("round_freeze_end", OnFreezetimeEnd);
+    HookEventEx("nav_blocked", OnBotNavBlocked, EventHookMode_PostNoCopy);
 	HookEventEx("cs_win_panel_match", OnMatchWinPanel);
 
     HookEventEx("player_spawn", OnPlayerSpawn);
@@ -721,12 +741,16 @@ public Action Timer_CheckPlayer(Handle hTimer, any data)
 	return Plugin_Continue;
 }
 
+bool IsBombMoveThrottled(int client, const float target[3], float now)
+{
+	return g_bBombMoveTargetValid[client] && now < g_fNextBombMoveAt[client]
+		&& GetVectorDistance(g_fBombMoveTarget[client], target) < 16.0;
+}
+
 bool ThrottleBombMove(int iClient, const float fTarget[3])
 {
 	float fNow = GetGameTime();
-	if (g_bBombMoveTargetValid[iClient]
-		&& fNow < g_fNextBombMoveAt[iClient]
-		&& GetVectorDistance(g_fBombMoveTarget[iClient], fTarget) < 16.0)
+	if (IsBombMoveThrottled(iClient, fTarget, fNow))
 		return false;
 
 	Array_Copy(fTarget, g_fBombMoveTarget[iClient], 3);
@@ -787,7 +811,10 @@ bool CanRescueLooseBomb(int client)
 
 void ClearLooseBombRescue(bool refresh = false)
 {
+	ResetLooseBombSearch();
 	int serial = g_iLooseBombRescueSerial;
+	int client = GetClientFromSerial(serial);
+	if (client > 0) CancelBotNavWork(client, BotNav_LooseBomb);
 	g_iLooseBombRescueSerial = 0;
 	g_iLooseBombRescueRef = 0;
 	if (refresh && serial != 0)
@@ -829,7 +856,10 @@ public void RefreshReleasedBombRescuer(DataPack data)
 
 void ResetClientBombTiming(int client)
 {
-	g_BombTravel[client].bombRef = 0;
+	CancelBotNavWork(client, BotNav_BombTravel);
+	CancelBotNavWork(client, BotNav_BombEscape);
+	CancelBotNavWork(client, BotNav_RetakeCover);
+	g_BombTravelStatus[client] = BotNav_Pending;
 	g_BombEscape[client].nextSearchAt = 0.0;
 	g_BombEscape[client].reachable = false;
 	g_BombEscape[client].active = false;
@@ -837,7 +867,7 @@ void ResetClientBombTiming(int client)
 	g_BombEscape[client].contesting = false;
 	g_bRetakeTooLate[client] = false;
 	g_bRetakeMustRun[client] = false;
-	g_bRetakeYield[client] = false;
+	g_RetakeYield[client].kitSerial = 0;
 	g_bHoldDefuse[client] = false;
 	ResetClientBombMove(client);
 }
@@ -855,8 +885,9 @@ public Action OnPlantedBombUse(int bomb, int activator, int caller, UseType type
 {
 	if (!g_bBombPlanted || !g_bFreezetimeEnd || EntRefToEntIndex(g_iPlantedBombRef) != bomb
 		|| !GetEntProp(bomb, Prop_Send, "m_bBombTicking") || !DR_FormalRound() || DR_Paused()
-		|| !CanPlanBombMovement(activator) || !g_bRetakeYield[activator] || GetClientTeam(activator) != CS_TEAM_CT
-		|| GetEntProp(activator, Prop_Send, "m_bHasDefuser") || GetEntProp(activator, Prop_Send, "m_bIsDefusing"))
+		|| !CanPlanBombMovement(activator) || GetClientTeam(activator) != CS_TEAM_CT
+		|| GetEntProp(activator, Prop_Send, "m_bHasDefuser") || GetEntProp(activator, Prop_Send, "m_bIsDefusing")
+		|| !ShouldYieldToRetakeKit(activator, bomb))
 		return Plugin_Continue;
 
 	return Plugin_Handled;
@@ -888,31 +919,18 @@ int GetActivePlantedBomb()
 	return -1;
 }
 
-bool GetBombTravelEstimate(int client, float &distance, float &seconds)
+BotNavStatus GetBombTravelEstimate(int client, float &distance, float &seconds)
 {
 	if (GetActivePlantedBomb() == -1)
-		return false;
+		return BotNav_Unreachable;
 
-	float origin[3];
+	float origin[3], target[3];
 	GetClientAbsOrigin(client, origin);
-	float now = GetGameTime();
-	int serial = GetClientSerial(client);
-	float age = now - g_BombTravel[client].checkedAt;
-	if (g_BombTravel[client].bombRef != g_iPlantedBombRef || g_BombTravel[client].serial != serial || age >= 1.0
-		|| (age >= 0.25 && GetVectorDistance(origin, g_BombTravel[client].origin, true) >= 200.0 * 200.0))
-	{
-		g_BombTravel[client].bombRef = g_iPlantedBombRef;
-		g_BombTravel[client].serial = serial;
-		g_BombTravel[client].checkedAt = now;
-		Array_Copy(origin, g_BombTravel[client].origin, 3);
-		g_BombTravel[client].reachable = GetNavTravelDistance(origin, g_fBombPos, g_BombTravel[client].distance);
-	}
-	if (!g_BombTravel[client].reachable)
-		return false;
-
-	distance = g_BombTravel[client].distance;
-	seconds = distance / 210.0;
-	return true;
+	BotNavStatus status = RequestBotNavWork(client, BotNav_BombTravel, g_iPlantedBombRef, origin, g_fBombPos,
+		target, distance);
+	if (status == BotNav_Reachable)
+		seconds = distance / 210.0;
+	return status;
 }
 
 float GetDefuseDuration(int client)
@@ -935,15 +953,50 @@ bool IsDefuseInTime(int bomb)
 	return end > 0.0 && end < GetEntPropFloat(bomb, Prop_Send, "m_flC4Blow");
 }
 
-bool HasRetakeReplayBudget(int client)
+BotNavStatus GetRetakeReplayBudget(int client)
 {
 	int bomb = GetActivePlantedBomb();
 	if (bomb == -1)
-		return false;
+		return BotNav_Unreachable;
 	float timeLeft = GetEntPropFloat(bomb, Prop_Send, "m_flC4Blow") - GetGameTime();
+	if (timeLeft < 20.0)
+		return BotNav_Unreachable;
+
 	float distance, seconds;
-	return timeLeft >= 20.0 && GetBombTravelEstimate(client, distance, seconds) && distance <= 1000.0
-		&& timeLeft > seconds + GetDefuseDuration(client) + 8.0;
+	BotNavStatus status = GetBombTravelEstimate(client, distance, seconds);
+	if (status != BotNav_Reachable)
+		return status;
+	return distance <= 1000.0 && timeLeft > seconds + GetDefuseDuration(client) + 8.0
+		? BotNav_Reachable : BotNav_Unreachable;
+}
+
+void ResetLooseBombSearch()
+{
+	if (g_iLooseBombSearchRef == 0) return;
+	int client = GetClientFromSerial(g_iLooseBombSearchSerial);
+	if (client > 0) CancelBotNavWork(client, BotNav_LooseBomb);
+	g_iLooseBombSearchRef = 0;
+	g_iLooseBombSearchSerial = 0;
+	Array_Fill(g_iLooseBombTriedSerial, MaxClients + 1, 0);
+}
+
+int FindNextLooseBombRescuer(const float bombPosition[3])
+{
+	int selected = 0;
+	float bestDistance, origin[3];
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		if (!CanRescueLooseBomb(client) || g_iLooseBombTriedSerial[client] == GetClientSerial(client))
+			continue;
+		GetClientAbsOrigin(client, origin);
+		float distance = GetVectorDistance(origin, bombPosition, true);
+		if (selected == 0 || distance < bestDistance)
+		{
+			selected = client;
+			bestDistance = distance;
+		}
+	}
+	return selected;
 }
 
 void UpdateLooseBombRescue(float now)
@@ -957,58 +1010,100 @@ void UpdateLooseBombRescue(float now)
 	}
 	if (now < g_fNextLooseBombRescueAt)
 		return;
-	g_fNextLooseBombRescueAt = now + BOMB_MOVE_INTERVAL;
 
 	int bomb = FindLooseBomb();
 	if (bomb == -1)
 	{
 		ClearLooseBombRescue(true);
+		g_fNextLooseBombRescueAt = now + BOMB_MOVE_INTERVAL;
 		return;
 	}
 
-	float bombPosition[3], origin[3];
+	int bombRef = EntIndexToEntRef(bomb);
+	float bombPosition[3], origin[3], target[3], distance;
 	GetEntPropVector(bomb, Prop_Send, "m_vecOrigin", bombPosition);
 	int previous = GetClientFromSerial(g_iLooseBombRescueSerial);
-	if (EntRefToEntIndex(g_iLooseBombRescueRef) == bomb && CanRescueLooseBomb(previous))
+	int triedSerial = 0;
+	if (g_iLooseBombRescueRef == bombRef && CanRescueLooseBomb(previous))
 	{
 		GetClientAbsOrigin(previous, origin);
-		if (CanReachNavPosition(origin, bombPosition))
+		BotNavStatus status = RequestBotNavWork(previous, BotNav_LooseBomb, bombRef, origin, bombPosition, target, distance);
+		if (status == BotNav_Pending)
+			return;
+		if (status == BotNav_Reachable)
 		{
+			g_fNextLooseBombRescueAt = now + BOMB_MOVE_INTERVAL;
 			if (ThrottleBombMove(previous, bombPosition))
 				BotMoveTo(previous, bombPosition, FASTEST_ROUTE);
 			return;
 		}
+		triedSerial = GetClientSerial(previous);
 	}
-	ClearLooseBombRescue(true);
-
-	int best = 0;
-	float bestDistance;
-	for (int client = 1; client <= MaxClients; client++)
+	if (g_iLooseBombRescueSerial != 0)
+		ClearLooseBombRescue(true);
+	if (g_iLooseBombSearchRef != bombRef)
 	{
+		ResetLooseBombSearch();
+		g_iLooseBombSearchRef = bombRef;
+		if (triedSerial != 0)
+			g_iLooseBombTriedSerial[previous] = triedSerial;
+	}
+
+	for (;;)
+	{
+		int client = GetClientFromSerial(g_iLooseBombSearchSerial);
 		if (!CanRescueLooseBomb(client))
-			continue;
+		{
+			client = FindNextLooseBombRescuer(bombPosition);
+			if (client == 0) break;
+			g_iLooseBombSearchSerial = GetClientSerial(client);
+		}
 
 		GetClientAbsOrigin(client, origin);
-		float distance = GetVectorDistance(origin, bombPosition, true);
-		if ((!best || distance < bestDistance) && CanReachNavPosition(origin, bombPosition))
+		BotNavStatus status = RequestBotNavWork(client, BotNav_LooseBomb, bombRef, origin, bombPosition, target, distance);
+		if (status == BotNav_Pending)
+			return;
+		g_iLooseBombTriedSerial[client] = g_iLooseBombSearchSerial;
+		if (status == BotNav_Reachable)
 		{
-			best = client;
-			bestDistance = distance;
+			g_iLooseBombRescueSerial = g_iLooseBombSearchSerial;
+			g_iLooseBombRescueRef = bombRef;
+			if (ThrottleBombMove(client, bombPosition))
+				BotMoveTo(client, bombPosition, FASTEST_ROUTE);
+			break;
 		}
+		g_iLooseBombSearchSerial = 0;
 	}
-	if (!best)
-		return;
-
-	g_iLooseBombRescueSerial = GetClientSerial(best);
-	g_iLooseBombRescueRef = EntIndexToEntRef(bomb);
-	if (ThrottleBombMove(best, bombPosition))
-		BotMoveTo(best, bombPosition, FASTEST_ROUTE);
+	ResetLooseBombSearch();
+	g_fNextLooseBombRescueAt = now + BOMB_MOVE_INTERVAL;
 }
 
 bool CanPlanBombMovement(int client)
 {
 	return DR_IsClient(client) && GetTask(client) != ESCAPE_FROM_FLAMES && !IsBotReplayControlled(client)
 		&& !DR_VisibleEnemy(client) && GetEntityMoveType(client) != MOVETYPE_LADDER;
+}
+
+bool CanLeadRetake(int client)
+{
+	return CanPlanBombMovement(client) && GetClientTeam(client) == CS_TEAM_CT
+		&& GetTask(client) != ESCAPE_FROM_BOMB && !IsCTCommittedToSave(client);
+}
+
+float GetRetakeYieldMinTime(float travelTime)
+{
+	float requiredTime = travelTime + 6.5;
+	return requiredTime < BOMB_RETAKE_YIELD_MIN_TIME ? BOMB_RETAKE_YIELD_MIN_TIME : requiredTime;
+}
+
+bool ShouldYieldToRetakeKit(int client, int bomb)
+{
+	int serial = g_RetakeYield[client].kitSerial;
+	if (serial == 0 || GetEntPropFloat(bomb, Prop_Send, "m_flC4Blow") - GetGameTime() <= g_RetakeYield[client].minTimeLeft)
+		return false;
+
+	int kit = GetClientFromSerial(serial);
+	return CanLeadRetake(kit) && GetDefuseDuration(kit) == 5.0;
 }
 
 float GetMapBombBlastRadius()
@@ -1018,12 +1113,11 @@ float GetMapBombBlastRadius()
 	return radius * 3.5;
 }
 
-bool FindBombEscapeRoute(const float origin[3], float target[3], float &distance)
+bool FindBombEscapeRoute(const float origin[3], const float danger[3], CNavArea start, float target[3], float &distance)
 {
-	if (g_fBombBlastRadius <= 0.0 || !NavMesh_Exists())
+	if (g_fBombBlastRadius <= 0.0)
 		return false;
 
-	CNavArea start = NavMesh_GetNearestArea(origin, false, 120.0);
 	float startCenter[3];
 	if (start == INVALID_NAV_AREA || !start.GetCenter(startCenter))
 		return false;
@@ -1041,7 +1135,7 @@ bool FindBombEscapeRoute(const float origin[3], float target[3], float &distance
 		if (!area.GetCenter(center))
 			continue;
 
-		float fromBomb = GetVectorDistance(center, g_fBombPos);
+		float fromBomb = GetVectorDistance(center, danger);
 		float route = float(area.CostSoFar) + firstLeg;
 		if (fromBomb < g_fBombBlastRadius || route > 6000.0)
 			continue;
@@ -1145,9 +1239,12 @@ void UpdateBombEscape(int client, int defuser, float timeLeft, float now)
 			return;
 		if (now >= g_BombEscape[client].nextSearchAt)
 		{
+			BotNavStatus status = RequestBotNavWork(client, BotNav_BombEscape, g_iPlantedBombRef, origin, g_fBombPos,
+				g_BombEscape[client].target, g_BombEscape[client].travelDistance);
+			if (status == BotNav_Pending)
+				return;
 			g_BombEscape[client].nextSearchAt = now + 1.0;
-			g_BombEscape[client].reachable = FindBombEscapeRoute(origin, g_BombEscape[client].target,
-				g_BombEscape[client].travelDistance);
+			g_BombEscape[client].reachable = status == BotNav_Reachable;
 		}
 		if (!g_BombEscape[client].reachable)
 			return;
@@ -1169,6 +1266,18 @@ void UpdateBombEscape(int client, int defuser, float timeLeft, float now)
 		BotMoveTo(client, g_BombEscape[client].target, FASTEST_ROUTE);
 }
 
+void ConsumeBombEscapeRoute(int client)
+{
+	int bomb = GetActivePlantedBomb();
+	if (bomb == -1)
+		return;
+
+	float now = GetGameTime();
+	float timeLeft = GetEntPropFloat(bomb, Prop_Send, "m_flC4Blow") - now;
+	if (timeLeft > 0.0)
+		UpdateBombEscape(client, GetActiveCTDefuser(bomb), timeLeft, now);
+}
+
 bool HasDefuseCover(int defuser)
 {
 	float eyes[3];
@@ -1183,12 +1292,13 @@ bool HasDefuseCover(int defuser)
 	return false;
 }
 
-int UpdateBombTiming(int bomb, float now)
+int UpdateBombTiming(int bomb, float now, RetakeYield retakeYield)
 {
 	float timeLeft = GetEntPropFloat(bomb, Prop_Send, "m_flC4Blow") - now;
 	int defuser = GetActiveCTDefuser(bomb);
 	bool defuseCanFinish = defuser != 0 && IsDefuseInTime(bomb);
 	int preferredKit = 0;
+	bool kitRoutesReady = true;
 	float bestETA;
 	for (int client = 1; client <= MaxClients; client++)
 	{
@@ -1201,9 +1311,10 @@ int UpdateBombTiming(int bomb, float now)
 			continue;
 		}
 
-		g_bRetakeYield[client] = false;
+		g_RetakeYield[client].kitSerial = 0;
 		g_bRetakeMustRun[client] = false;
 		g_bHoldDefuse[client] = false;
+		g_BombTravelStatus[client] = BotNav_Pending;
 		float minimumDefuse = GetDefuseDuration(client);
 		if (client == defuser)
 		{
@@ -1213,7 +1324,9 @@ int UpdateBombTiming(int bomb, float now)
 		}
 
 		float distance, seconds;
-		bool hasRoute = GetBombTravelEstimate(client, distance, seconds);
+		BotNavStatus status = GetBombTravelEstimate(client, distance, seconds);
+		g_BombTravelStatus[client] = status;
+		bool hasRoute = status == BotNav_Reachable;
 		g_bRetakeTooLate[client] = !defuseCanFinish
 			&& (hasRoute ? timeLeft < seconds + minimumDefuse + 0.5 : timeLeft < minimumDefuse);
 		float walkWindow = 250.0 + 175.0 * float(g_iAliveCountT);
@@ -1222,32 +1335,47 @@ int UpdateBombTiming(int bomb, float now)
 		g_bRetakeMustRun[client] = hasRoute && (g_iAliveCountT == 0 || distance >= walkWindow
 			|| timeLeft <= seconds + minimumDefuse + 3.0 + distance * 0.0037);
 
-		if (defuser == 0 && timeLeft > 12.0 && minimumDefuse == 5.0 && hasRoute && seconds + 6.5 < timeLeft
-			&& (!preferredKit || seconds < bestETA) && CanPlanBombMovement(client)
-			&& !IsCTCommittedToSave(client) && GetTask(client) != ESCAPE_FROM_BOMB)
+		if (defuser == 0 && timeLeft > BOMB_RETAKE_YIELD_MIN_TIME && minimumDefuse == 5.0 && CanLeadRetake(client))
 		{
-			preferredKit = client;
-			bestETA = seconds;
+			if (status == BotNav_Pending)
+				kitRoutesReady = false;
+			else if (hasRoute && GetRetakeYieldMinTime(seconds) < timeLeft && (!preferredKit || seconds < bestETA))
+			{
+				preferredKit = client;
+				bestETA = seconds;
+			}
 		}
 	}
+	if (!kitRoutesReady || preferredKit == 0)
+		return 0;
+
+	retakeYield.kitSerial = GetClientSerial(preferredKit);
+	retakeYield.minTimeLeft = GetRetakeYieldMinTime(bestETA);
 	return preferredKit;
 }
 
-void MoveToRetakeCover(int client, const float origin[3])
+bool GetRetakeCoverPosition(const float origin[3], float cover[3])
 {
 	float away[3];
 	MakeVectorFromPoints(g_fBombPos, origin, away);
 	away[2] = 0.0;
 	if (GetVectorLength(away) < 1.0)
-		return;
+		return false;
 
 	NormalizeVector(away, away);
-	float cover[3];
 	cover[0] = g_fBombPos[0] + away[0] * 350.0;
 	cover[1] = g_fBombPos[1] + away[1] * 350.0;
 	cover[2] = g_fBombPos[2];
-	if (GetVectorDistance(origin, cover) > 50.0 && ThrottleBombMove(client, cover)
-		&& CanReachNavPosition(origin, cover))
+	return GetVectorDistance(origin, cover) > 50.0;
+}
+
+void MoveToRetakeCover(int client, const float origin[3])
+{
+	float cover[3], target[3], distance;
+	if (!GetRetakeCoverPosition(origin, cover) || IsBombMoveThrottled(client, cover, GetGameTime()))
+		return;
+	if (RequestBotNavWork(client, BotNav_RetakeCover, g_iPlantedBombRef, origin, cover, target, distance) == BotNav_Reachable
+		&& ThrottleBombMove(client, cover))
 		BotMoveTo(client, cover, FASTEST_ROUTE);
 }
 
@@ -1261,6 +1389,7 @@ public Action Timer_MoveToBomb(Handle hTimer, any data)
 
 	bool timed = DR_FormalRound() && g_bFreezetimeEnd;
 	int preferredKit, defuser;
+	RetakeYield retakeYield;
 	if (timed)
 	{
 		if (DR_Paused())
@@ -1277,7 +1406,7 @@ public Action Timer_MoveToBomb(Handle hTimer, any data)
 		{
 			if (g_fBombBlastRadius <= 0.0)
 				g_fBombBlastRadius = GetMapBombBlastRadius();
-			preferredKit = UpdateBombTiming(bomb, now);
+			preferredKit = UpdateBombTiming(bomb, now, retakeYield);
 			defuser = GetActiveCTDefuser(bomb);
 		}
 		else timed = false;
@@ -1301,9 +1430,9 @@ public Action Timer_MoveToBomb(Handle hTimer, any data)
 		float origin[3];
 		GetClientAbsOrigin(i, origin);
 		float fDistanceToBomb = GetVectorDistance(origin, fC4Pos);
-		if (timed && g_BombTravel[i].reachable && preferredKit != 0 && i != preferredKit && GetDefuseDuration(i) == 10.0
-			&& !IsCTCommittedToSave(i))
-			g_bRetakeYield[i] = true;
+		if (timed && g_BombTravelStatus[i] == BotNav_Reachable && preferredKit != 0 && i != preferredKit
+			&& GetDefuseDuration(i) == 10.0 && !IsCTCommittedToSave(i))
+			g_RetakeYield[i] = retakeYield;
 
 		if (GetTask(i) == ESCAPE_FROM_BOMB || GetTask(i) == ESCAPE_FROM_FLAMES)
 			continue;
@@ -1320,9 +1449,9 @@ public Action Timer_MoveToBomb(Handle hTimer, any data)
 			continue;
 		}
 
-		if (timed && !g_BombTravel[i].reachable)
+		if (timed && g_BombTravelStatus[i] != BotNav_Reachable)
 			continue;
-		if (timed && g_bRetakeYield[i])
+		if (timed && g_RetakeYield[i].kitSerial != 0)
 		{
 			MoveToRetakeCover(i, origin);
 			continue;
@@ -1496,13 +1625,8 @@ public int BombTravelPathCost(CNavArea area, CNavArea from, CNavLadder ladder, a
     return from.CostSoFar + RoundToCeil(GetVectorDistance(start, end));
 }
 
-bool GetNavTravelDistance(const float origin[3], const float destination[3], float &distance)
+bool GetNavTravelDistance(const float origin[3], const float destination[3], CNavArea start, CNavArea goal, float &distance)
 {
-    if (!NavMesh_Exists())
-        return false;
-
-    CNavArea start = NavMesh_GetNearestArea(origin, false, 120.0);
-    CNavArea goal = NavMesh_GetNearestArea(destination, false, 120.0);
     if (start == INVALID_NAV_AREA || goal == INVALID_NAV_AREA)
         return false;
 
@@ -1521,10 +1645,88 @@ bool GetNavTravelDistance(const float origin[3], const float destination[3], flo
     return true;
 }
 
-bool CanReachNavPosition(const float origin[3], const float destination[3])
+void ResetBotNavTopology()
 {
-    float distance;
-    return GetNavTravelDistance(origin, destination, distance);
+	InvalidateBotNavWork();
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		g_BombEscape[client].nextSearchAt = 0.0;
+		g_BombEscape[client].reachable = false;
+		g_BombEscape[client].active = false;
+		g_BombEscape[client].foundCover = false;
+		g_RetakeYield[client].kitSerial = 0;
+		g_bRetakeMustRun[client] = false;
+		g_bSaveTargetValid[client] = false;
+		g_bSaveSettled[client] = false;
+	}
+}
+
+public void OnNavMeshLoaded(bool success)
+{
+	if (success)
+		ResetBotNavTopology();
+}
+
+public void OnBotNavBlocked(Event event, const char[] name, bool dontBroadcast)
+{
+	ResetBotNavTopology();
+}
+
+bool ResolveBotNavDestination(int client, BotNavPurpose purpose, int targetRef, const float origin[3], float destination[3])
+{
+	int target = targetRef == 0 ? -1 : EntRefToEntIndex(targetRef);
+	switch (purpose)
+	{
+		case BotNav_BombTravel, BotNav_BombEscape, BotNav_RetakeCover:
+		{
+			if (!g_bFreezetimeEnd || !DR_FormalRound() || target == -1 || GetActivePlantedBomb() != target)
+				return false;
+			int defuser = GetActiveCTDefuser(target);
+			if (purpose == BotNav_BombEscape && (defuser != 0 || !CanPlanBombMovement(client) || ShouldSaveInsteadOfRetake(client)))
+				return false;
+			if (purpose == BotNav_RetakeCover)
+			{
+				if (defuser != 0 || !ShouldYieldToRetakeKit(client, target) || !CanPlanBombMovement(client)
+					|| GetTask(client) == ESCAPE_FROM_BOMB || GetDefuseDuration(client) != 10.0
+					|| g_bDontSwitch[client] || GetEntData(client, g_iBotNearbyEnemiesOffset) != 0
+					|| ShouldSaveInsteadOfRetake(client)
+					|| !GetRetakeCoverPosition(origin, destination) || IsBombMoveThrottled(client, destination, GetGameTime()))
+					return false;
+
+				float threatPosition[3];
+				return FindTerroristNearPlantedBomb(g_fBombPos, BOMB_GUARD_CLEAR_RADIUS, threatPosition) == -1;
+			}
+			if (purpose == BotNav_BombTravel && client == defuser)
+				return false;
+			Array_Copy(g_fBombPos, destination, 3);
+			return true;
+		}
+		case BotNav_LooseBomb:
+		{
+			if (!g_bFreezetimeEnd || g_bBombPlanted || !DR_FormalRound() || GetRoundTimeLeft() >= 45.0
+				|| !IsLooseBombOnGround(target) || !CanRescueLooseBomb(client))
+				return false;
+			GetEntPropVector(target, Prop_Send, "m_vecOrigin", destination);
+			return true;
+		}
+		case BotNav_Save:
+		{
+			return (targetRef == 0 || (target != -1 && GetActivePlantedBomb() == target))
+				&& !g_bSaveSettled[client] && !IsSavingBotUnderDirectThreat(client)
+				&& ShouldSaveInsteadOfRetake(client) && GetSaveDangerPosition(client, destination);
+		}
+		case BotNav_DropPickup, BotNav_WeaponPickup:
+		{
+			if (!g_bFreezetimeEnd || !CanPursueWeaponPickup(client) || !GetUnownedWeaponPosition(target, destination))
+				return false;
+			int owner = DropReservationOwner(target);
+			if (purpose == BotNav_DropPickup)
+				return owner == client && !DR_VisibleEnemy(client) && !ShouldSaveInsteadOfRetake(client);
+			return owner == 0 && !IsBotMimicBlockedPhase() && g_bIsProBot[client]
+				&& CanScanWeaponPickup(client) && !ShouldSaveInsteadOfRetake(client);
+		}
+	}
+	return false;
 }
 
 void TryCollectReservedDrop(int client, int weapon, int temporaryRef = 0)
@@ -1540,49 +1742,130 @@ void TryCollectReservedDrop(int client, int weapon, int temporaryRef = 0)
     float origin[3], eyes[3], position[3];
     GetClientAbsOrigin(client, origin);
     GetClientEyePosition(client, eyes);
-    GetEntPropVector(weapon, Prop_Send, "m_vecOrigin", position);
-    if (GetVectorDistance(origin, position) <= 72.0 && GetDroppedWeaponPosition(weapon, eyes, position))
+    if (!GetUnownedWeaponPosition(weapon, position) || DropReservationOwner(weapon) != client)
+        return;
+    int ref = EntIndexToEntRef(weapon);
+    if (GetVectorDistance(origin, position) <= 72.0 && IsDroppedWeaponAccessible(eyes, position))
     {
         if (IsValidEntity(primary))
         {
             CS_DropWeapon(client, primary, false);
+            weapon = EntRefToEntIndex(ref);
             if (IsValidEntity(GetPlayerWeaponSlot(client, CS_SLOT_PRIMARY))
-                || !IsValidEntity(weapon) || GetEntPropEnt(weapon, Prop_Send, "m_hOwnerEntity") != -1)
+                || !GetUnownedWeaponPosition(weapon, position) || DropReservationOwner(weapon) != client)
                 return;
         }
         EquipPlayerWeapon(client, weapon);
         if (GetPlayerWeaponSlot(client, CS_SLOT_PRIMARY) == weapon)
             SwitchWeapon(client, weapon);
     }
-    else if (g_bFreezetimeEnd && CanReachNavPosition(origin, position))
+    else if (g_bFreezetimeEnd)
     {
-        BotMoveTo(client, position, FASTEST_ROUTE);
+        float target[3], distance;
+        if (RequestBotNavWork(client, BotNav_DropPickup, ref, origin, position, target, distance) == BotNav_Reachable)
+            BotMoveTo(client, position, FASTEST_ROUTE);
     }
 }
 
-int FindNearbyDropForReceiver(int client)
+void CollectGroundWeaponCandidates(ArrayList candidates)
 {
+    GroundWeaponCandidate candidate;
+    int weapon = -1;
+    while ((weapon = FindEntityByClassname(weapon, "weapon_*")) != -1)
+    {
+        candidate.entRef = EntIndexToEntRef(weapon);
+        if (GetEntityClassname(weapon, candidate.classname, sizeof(candidate.classname)))
+            candidates.PushArray(candidate);
+    }
+}
+
+ArrayList GetGroundWeaponCandidates()
+{
+    int tick = GetGameTickCount();
+    if (g_GroundWeaponCandidates == null)
+        g_GroundWeaponCandidates = new ArrayList(sizeof(GroundWeaponCandidate));
+    if (g_GroundWeaponCandidateTick != tick)
+    {
+        g_GroundWeaponCandidates.Clear();
+        CollectGroundWeaponCandidates(g_GroundWeaponCandidates);
+        g_GroundWeaponCandidateTick = tick;
+    }
+    return g_GroundWeaponCandidates;
+}
+
+int FindNearbyDropForReceiver(int client, bool fresh = false)
+{
+    ArrayList candidates = fresh ? new ArrayList(sizeof(GroundWeaponCandidate)) : GetGroundWeaponCandidates();
+    if (fresh)
+        CollectGroundWeaponCandidates(candidates);
+
     float origin[3], eyes[3], position[3];
     GetClientAbsOrigin(client, origin);
     GetClientEyePosition(client, eyes);
 
-    int weapon = -1, closest = -1;
+    GroundWeaponCandidate candidate;
+    int closest = -1;
     float closestDistance = 72.0 * 72.0;
-    while ((weapon = FindEntityByClassname(weapon, "weapon_*")) != -1)
+    for (int i = 0; i < candidates.Length; i++)
     {
-        if (!HasEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex")
-            || eItems_GetWeaponSlotByDefIndex(GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex")) != CS_SLOT_PRIMARY
-            || !GetDroppedWeaponPosition(weapon, eyes, position) || DropReservationOwner(weapon) != 0)
+        candidates.GetArray(i, candidate);
+        int weapon = EntRefToEntIndex(candidate.entRef);
+        if (!GetUnownedWeaponPosition(weapon, position) || !HasEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex")
+            || eItems_GetWeaponSlotByDefIndex(GetEntProp(weapon, Prop_Send, "m_iItemDefinitionIndex")) != CS_SLOT_PRIMARY)
             continue;
 
         float distance = GetVectorDistance(origin, position, true);
-        if (distance <= closestDistance)
+        if (distance <= closestDistance && IsDroppedWeaponAccessible(eyes, position) && DropReservationOwner(weapon) == 0)
         {
             closestDistance = distance;
             closest = weapon;
         }
     }
+    if (fresh)
+        delete candidates;
     return closest;
+}
+
+void ProcessReservedDropDelivery(int client, bool paused)
+{
+    if (g_DropDelivery[client].weaponRef == 0) return;
+
+    int weapon = GetClaimedDrop(client, g_DropDelivery[client]);
+    if (weapon != -1 && IsValidEntity(GetPlayerWeaponSlot(client, CS_SLOT_PRIMARY)))
+        ConfirmDropReceipt(client);
+    else if (weapon == -1 || GetEntPropEnt(weapon, Prop_Send, "m_hOwnerEntity") != -1)
+        g_DropDelivery[client].weaponRef = 0;
+    else if (!paused)
+    {
+        TryCollectReservedDrop(client, weapon);
+        ConfirmDropReceipt(client);
+    }
+}
+
+void ProcessReservedDropRecovery(int client, bool paused)
+{
+    if (g_DropRecovery[client].weaponRef == 0 || g_DropOrder[client].receiverSerial != 0)
+        return;
+
+    int original = GetClaimedDrop(client, g_DropRecovery[client]);
+    if (original == -1 || GetEntPropEnt(original, Prop_Send, "m_hOwnerEntity") != -1
+        || (g_bFreezetimeEnd && GetGameTime() - g_fFreezeTimeEnd >= DROP_RECOVERY_TIME))
+    {
+        g_DropRecovery[client].weaponRef = 0;
+        g_iPurchasedDropRef[client] = 0;
+    }
+    else if (!paused)
+    {
+        TryCollectReservedDrop(client, original, g_iPurchasedDropRef[client]);
+    }
+}
+
+void ConsumeReservedDropRoute(int client, int targetRef)
+{
+    if (g_DropDelivery[client].weaponRef == targetRef)
+        ProcessReservedDropDelivery(client, false);
+    else if (g_DropRecovery[client].weaponRef == targetRef)
+        ProcessReservedDropRecovery(client, false);
 }
 
 bool ProcessDropClaims(bool paused)
@@ -1601,34 +1884,8 @@ bool ProcessDropClaims(bool paused)
                 g_DropOrder[client].receiverSerial = 0;
         }
 
-        if (g_DropDelivery[client].weaponRef != 0)
-        {
-            int weapon = GetClaimedDrop(client, g_DropDelivery[client]);
-            if (weapon != -1 && IsValidEntity(GetPlayerWeaponSlot(client, CS_SLOT_PRIMARY)))
-                ConfirmDropReceipt(client);
-            else if (weapon == -1 || GetEntPropEnt(weapon, Prop_Send, "m_hOwnerEntity") != -1)
-                g_DropDelivery[client].weaponRef = 0;
-            else if (!paused)
-            {
-                TryCollectReservedDrop(client, weapon);
-                ConfirmDropReceipt(client);
-            }
-        }
-
-        if (g_DropRecovery[client].weaponRef != 0 && g_DropOrder[client].receiverSerial == 0)
-        {
-            int original = GetClaimedDrop(client, g_DropRecovery[client]);
-            if (original == -1 || GetEntPropEnt(original, Prop_Send, "m_hOwnerEntity") != -1
-                || (g_bFreezetimeEnd && GetGameTime() - g_fFreezeTimeEnd >= DROP_RECOVERY_TIME))
-            {
-                g_DropRecovery[client].weaponRef = 0;
-                g_iPurchasedDropRef[client] = 0;
-            }
-            else if (!paused)
-            {
-                TryCollectReservedDrop(client, original, g_iPurchasedDropRef[client]);
-            }
-        }
+        ProcessReservedDropDelivery(client, paused);
+        ProcessReservedDropRecovery(client, paused);
         pending = pending || g_DropDelivery[client].weaponRef != 0 || g_DropRecovery[client].weaponRef != 0;
     }
     return pending;
@@ -1808,10 +2065,17 @@ void CollectCheapDroppers(ArrayList aTeamBots, int iTeam)
 
 public void OnPluginEnd()
 {
+	delete g_GroundWeaponCandidates;
+	for (int client = 1; client <= MaxClients; client++)
+		ResetWeaponPickup(client);
     DR_OnRoundEnd();
     delete g_hGetPlayerMaxSpeedCall;
     delete g_hReevaluateNativeTaskCall;
+    DR_ReleaseOpeningIndex();
     delete g_DRCatalog;
+    delete g_DRFiles;
+    delete g_DRUnavailableFiles;
+    delete g_DRPreparationRechecks;
     delete g_DREffects;
     for (int team = CS_TEAM_T; team <= CS_TEAM_CT; team++)
     {
@@ -1976,7 +2240,8 @@ public void OnRoundPreStart(Event eEvent, const char[] szName, bool bDontBroadca
 public void OnRoundStart(Event eEvent, const char[] szName, bool bDontBroadcast)
 {
 	ResetAllBotReactions("round_start");
-	Array_Fill(g_iWeaponPickupRef, MaxClients + 1, 0);
+	for (int client = 1; client <= MaxClients; client++)
+		ResetWeaponPickup(client);
     g_bFreezetimeEnd = false;
     g_bBombPlanted = false;
     ResetBombTiming();
@@ -2047,7 +2312,8 @@ public void OnRoundEnd(Event eEvent, const char[] szName, bool bDontBroadcast)
 	ClearLooseBombRescue();
 	g_iLooseBombDropperSerial = 0;
 	ResetRoundDrops();
-	Array_Fill(g_iWeaponPickupRef, MaxClients + 1, 0);
+	for (int client = 1; client <= MaxClients; client++)
+		ResetWeaponPickup(client);
     DR_OnRoundEnd();
 
 	if (g_hDropWeaponsTimer != null)
@@ -2175,7 +2441,7 @@ public void OnPlayerDeath(Event eEvent, const char[] szName, bool bDontBroadcast
 	int iClient = GetClientOfUserId(eEvent.GetInt("userid"));
 	if (iClient > 0 && iClient <= MaxClients)
 		{
-        g_iWeaponPickupRef[iClient] = 0;
+        ResetWeaponPickup(iClient);
         ClearDropClient(iClient);
         ClearClientLooseBombState(iClient);
         ResetClientBombTiming(iClient);
@@ -2896,6 +3162,7 @@ Action ProcessBotPlayerRunCmd(int iClient, int &iButtons, int &iImpulse, float f
 
 	if (IsBotMimicBlockedPhase())
 	{
+		ResetWeaponPickup(iClient);
 		if (BotMimic_IsPlayerMimicing(iClient))
 			BotMimic_StopPlayerMimic(iClient);
 
@@ -2948,14 +3215,16 @@ Action ProcessBotPlayerRunCmd(int iClient, int &iButtons, int &iImpulse, float f
 	int iButtonsIn = iButtons;
 	bool bCTPlantedBombAttackRebuild = g_bBombPlanted && GetClientTeam(iClient) == CS_TEAM_CT && g_bIsProBot[iClient];
 	bool bWeaponCoveredByPluginFire = bCTPlantedBombAttackRebuild && IsPluginFireCoveredWeapon(iDefIndex);
-	DispositionType eDispositionBeforeSave = GetDisposition(iClient);
+	DispositionType eDispositionBeforeSave;
+	if (g_cvAttackDebug.IntValue >= 1)
+		eDispositionBeforeSave = GetDisposition(iClient);
 	if (bWeaponCoveredByPluginFire)
 		iButtons &= ~IN_ATTACK;
 	int iButtonsAfterPreClear = iButtons;
 
 	if (bShouldSaveInsteadOfRetake)
 	{
-		g_iWeaponPickupRef[iClient] = 0;
+		ResetWeaponPickup(iClient);
 		ProcessRetakeSaveBehavior(iClient, iButtons);
 		if (g_bSaveSettled[iClient])
 		{
@@ -2974,7 +3243,7 @@ Action ProcessBotPlayerRunCmd(int iClient, int &iButtons, int &iImpulse, float f
 
     if (DR_HandleOpening(iClient, DR_VisibleEnemy(iClient)))
     {
-        g_iWeaponPickupRef[iClient] = 0;
+        ResetWeaponPickup(iClient);
         return Plugin_Continue;
     }
 
@@ -3050,14 +3319,14 @@ Action ProcessBotPlayerRunCmd(int iClient, int &iButtons, int &iImpulse, float f
 
 	if (g_bIsProBot[iClient])
 	{
-		TaskType task = GetTask(iClient);
-		if (g_bBombPlanted || task == COLLECT_HOSTAGES || task == RESCUE_HOSTAGES || task == GUARD_LOOSE_BOMB
-			|| HasIncomingDrop(iClient) || g_DropRecovery[iClient].weaponRef != 0 || !CanPursueWeaponPickup(iClient))
-			g_iWeaponPickupRef[iClient] = 0;
+		if (!CanScanWeaponPickup(iClient))
+			ResetWeaponPickup(iClient);
+		else if (HasPendingWeaponPickup(iClient))
+			ProcessWeaponPickup(iClient);
 		else if (fNow >= g_fWeaponPickupCooldown[iClient])
 		{
-			ProcessWeaponPickup(iClient);
 			g_fWeaponPickupCooldown[iClient] = fNow + 0.5;
+			ProcessWeaponPickup(iClient);
 		}
 
 		ProcessBombGuardClearBehavior(iClient, iButtons);
@@ -3079,7 +3348,8 @@ Action ProcessBotPlayerRunCmd(int iClient, int &iButtons, int &iImpulse, float f
         iButtons &= ~(IN_ATTACK | IN_ATTACK2);
 
 	int iButtonsAfterCombat = iButtons;
-	LogAttackStateDebug(iClient, iButtonsIn, iButtonsAfterPreClear, iButtonsAfterCombat, iButtons, view_as<int>(GetTask(iClient)), eDispositionBeforeSave, GetDisposition(iClient), !!GetEntData(iClient, g_iEnemyVisibleOffset), g_iTarget[iClient], GetClientAimTarget(iClient, true), g_fTargetPos[iClient], iDefIndex, bWeaponCoveredByPluginFire, false, BotMimic_IsPlayerMimicing(iClient));
+	LogAttackStateDebug(iClient, iButtonsIn, iButtonsAfterPreClear, iButtonsAfterCombat, iButtons,
+		eDispositionBeforeSave, iDefIndex, bWeaponCoveredByPluginFire, false);
 
 	return Plugin_Changed;
 }
@@ -3112,6 +3382,32 @@ bool CanPursueWeaponPickup(int client)
 		&& !IsBotReplayControlled(client);
 }
 
+bool CanScanWeaponPickup(int client)
+{
+	TaskType task = GetTask(client);
+	return !g_bBombPlanted && task != COLLECT_HOSTAGES && task != RESCUE_HOSTAGES && task != GUARD_LOOSE_BOMB
+		&& !HasIncomingDrop(client) && g_DropRecovery[client].weaponRef == 0 && CanPursueWeaponPickup(client);
+}
+
+void ClearWeaponPickupScan(int client)
+{
+	delete g_WeaponPickupCandidates[client];
+	g_iWeaponPickupCursor[client] = 0;
+	g_iWeaponPickupScanRule[client] = 0;
+	CancelBotNavWork(client, BotNav_WeaponPickup);
+}
+
+void ResetWeaponPickup(int client)
+{
+	ClearWeaponPickupScan(client);
+	g_iWeaponPickupRef[client] = 0;
+}
+
+bool HasPendingWeaponPickup(int client)
+{
+	return g_BotNavWork[client][BotNav_WeaponPickup].serial != 0;
+}
+
 void ProcessWeaponPickup(int iClient)
 {
 	static const char szClassnames[][] = {
@@ -3133,23 +3429,34 @@ void ProcessWeaponPickup(int iClient)
 
 	float fClientEyes[3];
 	GetClientEyePosition(iClient, fClientEyes);
+
+	int selectedRef;
 	if (g_iWeaponPickupRef[iClient] != 0)
 	{
 		int rule = g_iWeaponPickupRule[iClient];
 		int slot = rule < iPrimaryRules ? CS_SLOT_PRIMARY : CS_SLOT_SECONDARY;
-		if (TryPickupWeapon(iClient, szClassnames[rule], iSkipLists[iSkipGroup[rule]], sizeof(iSkipLists[]), slot, fClientEyes, g_fBotOrigin[iClient]) != -1)
+		BotNavStatus status = TryPickupWeapon(iClient, szClassnames[rule], iSkipLists[iSkipGroup[rule]],
+			sizeof(iSkipLists[]), slot, fClientEyes, g_fBotOrigin[iClient], selectedRef);
+		if (status != BotNav_Unreachable)
 			return;
-		g_iWeaponPickupRef[iClient] = 0;
+		ResetWeaponPickup(iClient);
 	}
 
-	for (int rule = 0; rule < sizeof(szClassnames); rule++)
+	for (int rule = g_iWeaponPickupScanRule[iClient]; rule < sizeof(szClassnames); rule++)
 	{
 		int slot = rule < iPrimaryRules ? CS_SLOT_PRIMARY : CS_SLOT_SECONDARY;
-		int weapon = TryPickupWeapon(iClient, szClassnames[rule], iSkipLists[iSkipGroup[rule]], sizeof(iSkipLists[]), slot, fClientEyes, g_fBotOrigin[iClient]);
-		if (weapon != -1)
+		BotNavStatus status = TryPickupWeapon(iClient, szClassnames[rule], iSkipLists[iSkipGroup[rule]],
+			sizeof(iSkipLists[]), slot, fClientEyes, g_fBotOrigin[iClient], selectedRef);
+		if (status == BotNav_Pending)
+		{
+			g_iWeaponPickupScanRule[iClient] = rule;
+			return;
+		}
+		ClearWeaponPickupScan(iClient);
+		if (status == BotNav_Reachable)
 		{
 			g_iWeaponPickupRule[iClient] = rule;
-			g_iWeaponPickupRef[iClient] = EntIndexToEntRef(weapon);
+			g_iWeaponPickupRef[iClient] = selectedRef;
 			return;
 		}
 	}
@@ -3306,7 +3613,7 @@ public void OnPlayerTeam(Event eEvent, const char[] szName, bool bDontBroadcast)
 	if (!IsValidClient(iClient))
 		return;
 
-	g_iWeaponPickupRef[iClient] = 0;
+	ResetWeaponPickup(iClient);
 	ClearDropClient(iClient);
 	ClearClientLooseBombState(iClient);
 	ResetClientBombTiming(iClient);
@@ -3317,7 +3624,7 @@ public void OnPlayerTeam(Event eEvent, const char[] szName, bool bDontBroadcast)
 
 public void OnClientDisconnect(int iClient)
 {
-	g_iWeaponPickupRef[iClient] = 0;
+	ResetWeaponPickup(iClient);
 	ClearDropClient(iClient);
 	ClearClientLooseBombState(iClient);
 	ResetClientBombTiming(iClient);
@@ -3680,8 +3987,8 @@ bool ShouldSaveInsteadOfRetake(int iClient)
 					if (GetEntProp(iClient, Prop_Send, "m_bIsDefusing") && GetActiveCTDefuser(bomb) == iClient
 						&& IsDefuseInTime(bomb))
 						return false;
-					if (g_bRetakeTooLate[iClient] && !g_bRetakeYield[iClient] && !IsBotReplayControlled(iClient)
-						&& !IsSavingBotUnderDirectThreat(iClient))
+					if (g_bRetakeTooLate[iClient] && !IsBotReplayControlled(iClient)
+						&& !IsSavingBotUnderDirectThreat(iClient) && !ShouldYieldToRetakeKit(iClient, bomb))
 						return true;
 				}
 			}
@@ -3918,7 +4225,8 @@ bool ShouldStartSaveInsteadOfRetake(int iClient)
 	return iOwnAvgMoney <= RETAKE_SAVE_MONEY_THRESHOLD;
 }
 
-void LogAttackStateDebug(int iClient, int iButtonsIn, int iButtonsAfterPreClear, int iButtonsAfterCombat, int iButtonsOut, int iTask, DispositionType eDispositionBefore, DispositionType eDispositionAfter, bool bEnemyVisible, int iTarget, int iAimTarget, float fTargetPos[3], int iDefIndex, bool bWeaponCovered, bool bEarlyReturn, bool bBotMimicActive)
+void LogAttackStateDebug(int iClient, int iButtonsIn, int iButtonsAfterPreClear, int iButtonsAfterCombat,
+	int iButtonsOut, DispositionType eDispositionBefore, int iDefIndex, bool bWeaponCovered, bool bEarlyReturn)
 {
 	if (g_cvAttackDebug.IntValue < 1)
 		return;
@@ -3938,7 +4246,10 @@ void LogAttackStateDebug(int iClient, int iButtonsIn, int iButtonsAfterPreClear,
 	g_fAttackDebugTime[iClient] = fNow + 0.5;
 
 	PrintToServer("[AtkDbg] cl=%d task=%d disp_pre=%d disp_post=%d vis=%d tgt=%d aim=%d def=%d cov=%d early=%d mimic=%d atk_in=%d atk_pc=%d atk_cb=%d atk_out=%d pos=%.0f,%.0f,%.0f",
-		iClient, iTask, eDispositionBefore, eDispositionAfter, bEnemyVisible, iTarget, iAimTarget, iDefIndex, bWeaponCovered, bEarlyReturn, bBotMimicActive, bAtkIn, bAtkPreClear, bAtkCombat, bAtkOut, fTargetPos[0], fTargetPos[1], fTargetPos[2]);
+		iClient, view_as<int>(GetTask(iClient)), eDispositionBefore, GetDisposition(iClient),
+		!!GetEntData(iClient, g_iEnemyVisibleOffset), g_iTarget[iClient], GetClientAimTarget(iClient, true),
+		iDefIndex, bWeaponCovered, bEarlyReturn, BotMimic_IsPlayerMimicing(iClient),
+		bAtkIn, bAtkPreClear, bAtkCombat, bAtkOut, g_fTargetPos[iClient][0], g_fTargetPos[iClient][1], g_fTargetPos[iClient][2]);
 }
 
 void LogRetakeSaveDebug(int iClient)
@@ -4031,7 +4342,8 @@ bool ProcessRetakeSaveBehavior(int iClient, int &iButtons)
 		return bChanged;
 
 	float fTarget[3];
-	if (GetSaveMoveTarget(iClient, fTarget))
+	BotNavStatus status = GetSaveMoveTarget(iClient, fTarget);
+	if (status == BotNav_Reachable)
 	{
 		float fNow = GetGameTime();
 		if (fNow >= g_fSaveNextMoveAt[iClient] && GetVectorDistance(g_fBotOrigin[iClient], fTarget) > RETAKE_SAVE_TARGET_REACHED_DISTANCE)
@@ -4042,7 +4354,7 @@ bool ProcessRetakeSaveBehavior(int iClient, int &iButtons)
 			g_fSaveNextMoveAt[iClient] = fNow + RETAKE_SAVE_MOVE_INTERVAL;
 		}
 	}
-	else if (!g_bSaveSettled[iClient])
+	else if (status == BotNav_Unreachable && !g_bSaveSettled[iClient])
 	{
 		float fNow = GetGameTime();
 		if (fNow >= g_fSaveNextMoveAt[iClient])
@@ -4100,17 +4412,14 @@ bool GetLiveEnemyCenter(int iClient, float fCenter[3])
 	return true;
 }
 
-bool FindSaveTargetAwayFrom(int iClient, const float fDangerPos[3], float fTarget[3])
+bool FindSaveTargetAwayFrom(const float fBotPos[3], const float fDangerPos[3], CNavArea start, float fTarget[3], float &distance)
 {
-	float fBotPos[3];
-	GetClientAbsOrigin(iClient, fBotPos);
-
-	if (g_pCurrArea[iClient] == INVALID_NAV_AREA)
+	if (start == INVALID_NAV_AREA)
 		return false;
 
 	float fCurrentDangerDist = GetVectorDistance(fBotPos, fDangerPos);
 
-	ArrayStack hAreas = NavMesh_CollectSurroundingAreas(g_pCurrArea[iClient], RETAKE_SAVE_FAR_DISTANCE);
+	ArrayStack hAreas = NavMesh_CollectSurroundingAreas(start, RETAKE_SAVE_FAR_DISTANCE);
 	if (hAreas == null)
 		return false;
 
@@ -4128,6 +4437,7 @@ bool FindSaveTargetAwayFrom(int iClient, const float fDangerPos[3], float fTarge
 		if (fDist > fBestDist)
 		{
 			fBestDist = fDist;
+			distance = float(pArea.CostSoFar);
 			Array_Copy(fAreaCenter, fTarget, 3);
 			bFound = true;
 		}
@@ -4137,16 +4447,16 @@ bool FindSaveTargetAwayFrom(int iClient, const float fDangerPos[3], float fTarge
 	return bFound;
 }
 
-bool GetSaveMoveTarget(int iClient, float fTarget[3])
+BotNavStatus GetSaveMoveTarget(int iClient, float fTarget[3])
 {
 	if (g_bSaveSettled[iClient])
-		return false;
+		return BotNav_Unreachable;
 
 	float fDangerPos[3];
 	if (!GetSaveDangerPosition(iClient, fDangerPos))
 	{
 		ResetClientSaveTarget(iClient);
-		return false;
+		return BotNav_Unreachable;
 	}
 
 	float fNow = GetGameTime();
@@ -4164,7 +4474,7 @@ bool GetSaveMoveTarget(int iClient, float fTarget[3])
 		if (fDistToTarget > RETAKE_SAVE_TARGET_REACHED_DISTANCE && (fNow - g_fSaveLastProgressTime[iClient]) >= RETAKE_SAVE_REACH_TIMEOUT)
 		{
 			g_bSaveSettled[iClient] = true;
-			return false;
+			return BotNav_Unreachable;
 		}
 	}
 
@@ -4172,13 +4482,19 @@ bool GetSaveMoveTarget(int iClient, float fTarget[3])
 	if (!bNeedRepath)
 	{
 		Array_Copy(g_fSaveTarget[iClient], fTarget, 3);
-		return true;
+		return BotNav_Reachable;
 	}
 
-	if (!FindSaveTargetAwayFrom(iClient, fDangerPos, g_fSaveTarget[iClient]))
+	int targetRef = g_bBombPlanted && GetClientTeam(iClient) == CS_TEAM_CT && GetActivePlantedBomb() != -1
+		? g_iPlantedBombRef : 0;
+	float distance;
+	BotNavStatus status = RequestBotNavWork(iClient, BotNav_Save, targetRef, g_fBotOrigin[iClient], fDangerPos,
+		g_fSaveTarget[iClient], distance);
+	if (status != BotNav_Reachable)
 	{
-		g_bSaveSettled[iClient] = true;
-		return false;
+		if (status == BotNav_Unreachable)
+			g_bSaveSettled[iClient] = true;
+		return status;
 	}
 
 	g_bSaveTargetValid[iClient] = true;
@@ -4186,7 +4502,7 @@ bool GetSaveMoveTarget(int iClient, float fTarget[3])
 	g_fSaveLastProgressDist[iClient] = GetVectorDistance(g_fBotOrigin[iClient], g_fSaveTarget[iClient]);
 	g_fSaveLastProgressTime[iClient] = fNow;
 	Array_Copy(g_fSaveTarget[iClient], fTarget, 3);
-	return true;
+	return BotNav_Reachable;
 }
 
 void ResetClientSaveTarget(int iClient)
@@ -4194,6 +4510,7 @@ void ResetClientSaveTarget(int iClient)
 	if (iClient < 1 || iClient > MaxClients)
 		return;
 
+	CancelBotNavWork(iClient, BotNav_Save);
 	g_bSaveTargetValid[iClient] = false;
 	g_bSaveSettled[iClient] = false;
 	g_fSaveNextRepathAt[iClient] = 0.0;
@@ -4355,61 +4672,130 @@ int FindTerroristNearPlantedBomb(const float fC4Pos[3], float fRange, float fThr
 	return iBestThreat;
 }
 
-bool GetDroppedWeaponPosition(int weapon, float eyes[3], float position[3])
+bool GetUnownedWeaponPosition(int weapon, float position[3])
 {
 	if (!IsValidEntity(weapon) || GetEntPropEnt(weapon, Prop_Send, "m_hOwnerEntity") != -1)
 		return false;
 
 	GetEntPropVector(weapon, Prop_Send, "m_vecOrigin", position);
-	return GetVectorLength(position, true) > 0.0 && IsPointVisible(eyes, position)
+	return GetVectorLength(position, true) > 0.0;
+}
+
+bool IsDroppedWeaponAccessible(float eyes[3], float position[3])
+{
+	return IsPointVisible(eyes, position)
 		&& NavMesh_GetNearestArea(position, false, 50.0, false, true) != INVALID_NAV_AREA;
 }
 
-int TryPickupWeapon(int iClient, const char[] szClassname, const int[] iSkipList, int iSkipSize, int iSlot, float fClientEyes[3], float fOrigin[3])
+public int CompareWeaponPickupCandidates(int first, int second, Handle array, Handle data)
 {
-	int iCurrent = GetPlayerWeaponSlot(iClient, iSlot);
-	if (IsValidEntity(iCurrent))
-	{
-		int iCurrentDef = GetEntProp(iCurrent, Prop_Send, "m_iItemDefinitionIndex");
-		for (int i = 0; i < iSkipSize && iSkipList[i] != 0; i++)
-			if (iCurrentDef == iSkipList[i])
-				return -1;
-	}
+	ArrayList candidates = view_as<ArrayList>(array);
+	WeaponPickupCandidate a, b;
+	candidates.GetArray(first, a);
+	candidates.GetArray(second, b);
+	if (a.distanceSquared < b.distanceSquared)
+		return -1;
+	if (a.distanceSquared > b.distanceSquared)
+		return 1;
+	return a.order - b.order;
+}
 
-	float fLoc[3];
-	int iSelected = -1;
-	if (g_iWeaponPickupRef[iClient] != 0)
+ArrayList CollectWeaponPickupCandidates(const char[] classname, const float origin[3])
+{
+	ArrayList weapons = GetGroundWeaponCandidates();
+	ArrayList candidates = null;
+	GroundWeaponCandidate weapon;
+	WeaponPickupCandidate candidate;
+	float position[3];
+	for (int i = 0; i < weapons.Length; i++)
 	{
-		iSelected = EntRefToEntIndex(g_iWeaponPickupRef[iClient]);
-		if (!GetDroppedWeaponPosition(iSelected, fClientEyes, fLoc) || DropReservationOwner(iSelected) != 0
-			|| !CanReachNavPosition(fOrigin, fLoc))
-			return -1;
-	}
-	else
-	{
-		float fBestDistance, fCandidate[3];
-		int iWeapon = -1;
-		while ((iWeapon = FindEntityByClassname(iWeapon, szClassname)) != -1)
+		weapons.GetArray(i, weapon);
+		if (StrEqual(classname, weapon.classname) && GetUnownedWeaponPosition(EntRefToEntIndex(weapon.entRef), position))
 		{
-			if (!GetDroppedWeaponPosition(iWeapon, fClientEyes, fCandidate) || DropReservationOwner(iWeapon) != 0)
-				continue;
-			float fDistance = GetVectorDistance(fOrigin, fCandidate, true);
-			if ((iSelected == -1 || fDistance < fBestDistance) && CanReachNavPosition(fOrigin, fCandidate))
-			{
-				iSelected = iWeapon;
-				fBestDistance = fDistance;
-				Array_Copy(fCandidate, fLoc, 3);
-			}
+			if (candidates == null)
+				candidates = new ArrayList(sizeof(WeaponPickupCandidate));
+			candidate.entRef = weapon.entRef;
+			candidate.distanceSquared = GetVectorDistance(origin, position, true);
+			candidate.order = i;
+			candidates.PushArray(candidate);
 		}
-		if (iSelected == -1)
-			return -1;
+	}
+	if (candidates != null)
+		SortADTArrayCustom(candidates, CompareWeaponPickupCandidates);
+	return candidates;
+}
+
+BotNavStatus TryPickupCandidate(int client, int ref, int slot, int current, float eyes[3], float origin[3])
+{
+	int weapon = EntRefToEntIndex(ref);
+	float location[3], target[3], distance;
+	if (!GetUnownedWeaponPosition(weapon, location) || DropReservationOwner(weapon) != 0)
+	{
+		CancelBotNavWork(client, BotNav_WeaponPickup);
+		return BotNav_Unreachable;
 	}
 
-	BotMoveTo(iClient, fLoc, FASTEST_ROUTE);
-	if (GetVectorDistance(fOrigin, fLoc) < 50.0 && IsValidEntity(iCurrent))
-		CS_DropWeapon(iClient, iCurrent, false);
+	BotNavStatus status;
+	if (!ReadBotNavWork(client, BotNav_WeaponPickup, ref, origin, location, target, distance, status))
+	{
+		if (!IsDroppedWeaponAccessible(eyes, location))
+		{
+			CancelBotNavWork(client, BotNav_WeaponPickup);
+			return BotNav_Unreachable;
+		}
+		QueueBotNavWork(client, BotNav_WeaponPickup, ref, location);
+		return BotNav_Pending;
+	}
+	if (status != BotNav_Reachable)
+		return status;
+	if (!CanPursueWeaponPickup(client) || GetPlayerWeaponSlot(client, slot) != current
+		|| !IsDroppedWeaponAccessible(eyes, location))
+		return BotNav_Unreachable;
 
-	return iSelected;
+	BotMoveTo(client, location, FASTEST_ROUTE);
+	if (GetVectorDistance(origin, location) < 50.0 && IsValidEntity(current)
+		&& GetPlayerWeaponSlot(client, slot) == current)
+		CS_DropWeapon(client, current, false);
+	return BotNav_Reachable;
+}
+
+BotNavStatus TryPickupWeapon(int client, const char[] classname, const int[] skipList, int skipCount,
+	int slot, float eyes[3], float origin[3], int &selectedRef)
+{
+	int current = GetPlayerWeaponSlot(client, slot);
+	if (IsValidEntity(current))
+	{
+		int definition = GetEntProp(current, Prop_Send, "m_iItemDefinitionIndex");
+		for (int i = 0; i < skipCount && skipList[i] != 0; i++)
+			if (definition == skipList[i])
+				return BotNav_Unreachable;
+	}
+
+	if (g_iWeaponPickupRef[client] != 0)
+	{
+		selectedRef = g_iWeaponPickupRef[client];
+		return TryPickupCandidate(client, selectedRef, slot, current, eyes, origin);
+	}
+
+	if (g_WeaponPickupCandidates[client] == null)
+		g_WeaponPickupCandidates[client] = CollectWeaponPickupCandidates(classname, origin);
+	ArrayList candidates = g_WeaponPickupCandidates[client];
+	if (candidates == null)
+		return BotNav_Unreachable;
+
+	WeaponPickupCandidate candidate;
+	while (g_iWeaponPickupCursor[client] < candidates.Length)
+	{
+		candidates.GetArray(g_iWeaponPickupCursor[client], candidate);
+		BotNavStatus status = TryPickupCandidate(client, candidate.entRef, slot, current, eyes, origin);
+		if (status != BotNav_Unreachable)
+		{
+			selectedRef = candidate.entRef;
+			return status;
+		}
+		g_iWeaponPickupCursor[client]++;
+	}
+	return BotNav_Unreachable;
 }
 
 stock void SetupDetour(GameData hGameData, const char[] szConf, HookMode eMode, DHookCallback hCallback)
@@ -4588,7 +4974,7 @@ void ProcessDropOrder(int donor)
 	if (view_as<LookAtSpotState>(GetEntData(donor, g_iBotLookAtSpotStateOffset)) != LOOK_AT_SPOT)
 		return;
 
-	int floorWeapon = FindNearbyDropForReceiver(receiver);
+	int floorWeapon = FindNearbyDropForReceiver(receiver, true);
 	if (floorWeapon != -1)
 	{
 		BindDropClaim(g_DropDelivery[receiver], receiver, floorWeapon);

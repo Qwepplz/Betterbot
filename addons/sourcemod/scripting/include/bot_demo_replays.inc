@@ -11,11 +11,13 @@ enum struct DRRecord
     char path[PLATFORM_MAX_PATH];
     char category[64];
     char sourceRound[128];
+    ArrayList openingGroup;
     char weaponGroup[32];
     int team;
     bool opening;
     bool action;
     int requiredWeaponDefIndex;
+    int fileIndex;
     float lookAt[3];
     float actionTimestamp;
     bool targetKnown;
@@ -35,8 +37,15 @@ enum struct DRRecord
     DRGrenadeKind kind;
 }
 
+enum struct DRPreparation
+{
+    Handle core;
+    int id;
+}
+
 enum struct DRClient
 {
+    DRPreparation preparation;
     int serial;
     int round;
     int role;
@@ -67,6 +76,7 @@ enum DRThrowResult
 
 enum struct DRGrenadePlayback
 {
+    DRPreparation preparation;
     DRGrenadeStage stage;
     bool firstFrame;
     bool projectileObserved;
@@ -136,6 +146,46 @@ enum struct DREffect
     char recordID[64];
 }
 
+#define DR_GRENADE_SCAN_BUDGET 32
+#define DR_FILE_RECHECK_INTERVAL 0.75
+
+enum struct DRCatalogFile
+{
+    char path[PLATFORM_MAX_PATH];
+    bool available;
+    bool invalid;
+    float recheckAt;
+}
+
+enum struct DRGrenadeScan
+{
+    int serial;
+    int round;
+    int epoch;
+    int team;
+    int order;
+    int lastPumpTick;
+    int kind;
+    int cursor;
+    int selected;
+    char id[64];
+    float origin[3];
+    float distance;
+    bool grenades[DR_GrenadeKinds];
+    bool actionGlock;
+    bool actionAK;
+}
+
+ArrayList g_DRFiles;
+ArrayList g_DRUnavailableFiles;
+ArrayList g_DRPreparationRechecks;
+float g_DRProbePauseAt = -1.0;
+float g_DRProbePausedTime;
+int g_DRFileProbeTick = -1;
+int g_DRGrenadeScanTick = -1;
+int g_DRGrenadeScanOrder;
+DRGrenadeScan g_DRGrenadeScan[MAXPLAYERS + 1];
+
 ArrayList g_DRCatalog;
 ArrayList g_DREffects;
 int g_DRNextEffect;
@@ -143,10 +193,11 @@ int g_DRNextProjectile;
 ArrayList g_DRGrenadeIndex[4][4];
 StringMap g_DRUsedGrenadePaths[4];
 ArrayList g_DRActionIndex[4];
+ArrayList g_DROpeningIndex[4][2];
+ArrayList g_DROpeningGroups;
 float g_DRNextGrenadeScan[MAXPLAYERS + 1];
 DRGrenadePlayback g_DRGrenade[MAXPLAYERS + 1];
 DRClient g_DRClient[MAXPLAYERS + 1];
-int g_DRRoundSerial;
 bool g_DRRoundActive;
 bool g_DRTPostPlantBlocked;
 bool g_DRTeamRolled[4];
@@ -167,6 +218,7 @@ bool DR_HasPendingTaskRefresh(int client)
 int DR_BeginControl(int client)
 {
     DR_CancelTaskRefresh(client);
+    g_DRGrenadeScan[client].serial = 0;
     g_DRControlEpoch[client]++;
     if (g_DRControlEpoch[client] == 0) g_DRControlEpoch[client]++;
     g_DRLastStartedInstance[client] = 0;
@@ -334,6 +386,7 @@ void DR_StopClient(int client, const char[] reason, bool stopMimic = true, int s
     g_DRClient[client].playbackInstance = 0;
     g_DRClient[client].preparing = false;
     g_DRClient[client].role = -1;
+    DR_ReleasePreparation(g_DRClient[client].preparation);
     g_DRClient[client].firstFrame = false;
     g_DRClient[client].nextMoveAt = 0.0;
     if (assigned) g_DRClient[client].consumed = true;
@@ -440,6 +493,49 @@ bool DR_ValidID(const char[] id, bool action = false)
     return true;
 }
 
+void DR_BuildOpeningIndex()
+{
+    g_DROpeningGroups = new ArrayList();
+    for (int team = CS_TEAM_T; team <= CS_TEAM_CT; team++)
+        for (int pistol = 0; pistol < 2; pistol++)
+            g_DROpeningIndex[team][pistol] = new ArrayList();
+
+    StringMap groups = new StringMap();
+    DRRecord record;
+    char key[144];
+    for (int index = 0; index < g_DRCatalog.Length; index++)
+    {
+        g_DRCatalog.GetArray(index, record, sizeof(DRRecord));
+        if (!record.opening) continue;
+        int pistol = record.pistol ? 1 : 0;
+        Format(key, sizeof(key), "%d:%d:%s", record.team, pistol, record.sourceRound);
+        if (!groups.GetValue(key, record.openingGroup))
+        {
+            record.openingGroup = new ArrayList();
+            groups.SetValue(key, record.openingGroup);
+            g_DROpeningGroups.Push(record.openingGroup);
+        }
+        record.openingGroup.Push(index);
+        g_DROpeningIndex[record.team][pistol].Push(index);
+        g_DRCatalog.SetArray(index, record, sizeof(DRRecord));
+    }
+    delete groups;
+}
+
+void DR_ReleaseOpeningIndex()
+{
+    if (g_DROpeningGroups == null) return;
+    for (int index = 0; index < g_DROpeningGroups.Length; index++)
+    {
+        ArrayList group = view_as<ArrayList>(g_DROpeningGroups.Get(index));
+        delete group;
+    }
+    delete g_DROpeningGroups;
+    for (int team = CS_TEAM_T; team <= CS_TEAM_CT; team++)
+        for (int pistol = 0; pistol < 2; pistol++)
+            delete g_DROpeningIndex[team][pistol];
+}
+
 bool DR_LoadMapCatalog()
 {
     g_DRCatalog = new ArrayList(sizeof(DRRecord));
@@ -452,14 +548,20 @@ bool DR_LoadMapCatalog()
     char map[64], path[PLATFORM_MAX_PATH];
     GetCurrentMap(map, sizeof(map));
     BuildPath(Path_SM, path, sizeof(path), "data/botmimic_catalog/%s.txt", map);
-    bool source = DR_LoadCatalogFile(map, path, false);
+    g_DRFiles = new ArrayList(sizeof(DRCatalogFile));
+    g_DRUnavailableFiles = new ArrayList();
+    g_DRPreparationRechecks = new ArrayList();
+    StringMap files = new StringMap();
+    bool source = DR_LoadCatalogFile(map, path, false, files);
     BuildPath(Path_SM, path, sizeof(path), "data/botmimic_legacy_catalog/%s.txt", map);
-    bool legacy = DR_LoadCatalogFile(map, path, true);
+    bool legacy = DR_LoadCatalogFile(map, path, true, files);
+    delete files;
+    DR_BuildOpeningIndex();
     PrintToServer("[DemoReplay] catalog_loaded map=%s enabled=%d source=%d legacy=%d", map, g_DRCatalog.Length, source, legacy);
     return source || legacy;
 }
 
-bool DR_LoadCatalogFile(const char[] map, const char[] path, bool legacy)
+bool DR_LoadCatalogFile(const char[] map, const char[] path, bool legacy, StringMap files)
 {
     KeyValues catalog = new KeyValues("DemoReplays");
     if (!catalog.ImportFromFile(path))
@@ -499,6 +601,14 @@ bool DR_LoadCatalogFile(const char[] map, const char[] path, bool legacy)
                 rejected++;
                 PrintToServer("[DemoReplay] catalog_record_rejected map=%s rec=%s reason=duplicate_id path=%s", map, record.id, path);
                 continue;
+            }
+            if (!files.GetValue(record.path, record.fileIndex))
+            {
+                DRCatalogFile file;
+                strcopy(file.path, sizeof(file.path), record.path);
+                file.available = true;
+                record.fileIndex = g_DRFiles.PushArray(file, sizeof(DRCatalogFile));
+                files.SetValue(record.path, record.fileIndex);
             }
             int index = g_DRCatalog.PushArray(record, sizeof(DRRecord));
             if (record.action) g_DRActionIndex[record.team].Push(index);
@@ -544,12 +654,14 @@ bool DR_ReadCatalogRecord(KeyValues catalog, const char[] map, DRRecord record, 
         || StrContains(record.category, "\\") != -1 || (record.team != CS_TEAM_T && record.team != CS_TEAM_CT))
         return false;
     BuildPath(Path_SM, record.path, sizeof(record.path), "data/%s", relative);
-    if (!FileExists(record.path)) return false;
     catalog.GetString("round_uid", record.sourceRound, sizeof(record.sourceRound));
     catalog.GetString("weapon_group", record.weaponGroup, sizeof(record.weaponGroup));
     catalog.GetVector("origin", record.origin);
     BMFileHeader header;
     if (BotMimic_GetFileHeaders(record.path, header, sizeof(BMFileHeader)) != BM_NoError) return false;
+    char category[64];
+    if (!BotMimic_GetFileCategory(record.path, category, sizeof(category)) || !StrEqual(category, record.category))
+        return false;
     float originError = GetVectorDistance(record.origin, header.BMFH_initialPosition, true);
     if (!(originError >= 0.0 && originError <= 0.0001)) return false;
     Array_Copy(header.BMFH_initialPosition, record.origin, 3);
@@ -730,16 +842,15 @@ bool DR_AssignOpening(int team)
         return false;
     bool pistol = DR_IsPistolRound(GameRules_GetProp("m_totalRoundsPlayed"), g_cvMaxRounds.IntValue,
         GameRules_GetProp("m_nOvertimePlaying") != 0);
-    char sourceRound[128];
-    ArrayList groups = new ArrayList(ByteCountToCells(sizeof(sourceRound)));
+    ArrayList candidates = g_DROpeningIndex[team][pistol ? 1 : 0];
+    ArrayList groups = new ArrayList();
     bool used[MAXPLAYERS + 1];
-    for (int i = 0; i < g_DRCatalog.Length; i++)
+    DRRecord record;
+    for (int i = 0; i < candidates.Length; i++)
     {
-        DRRecord record;
-        g_DRCatalog.GetArray(i, record, sizeof(DRRecord));
-        if (record.opening && record.team == team && record.pistol == pistol
-            && groups.FindString(record.sourceRound) == -1 && DR_FindOpeningClient(team, record, used) != 0)
-            groups.PushString(record.sourceRound);
+        g_DRCatalog.GetArray(candidates.Get(i), record, sizeof(DRRecord));
+        if (groups.FindValue(record.openingGroup) == -1 && DR_FindOpeningClient(team, record, used) != 0)
+            groups.Push(record.openingGroup);
     }
     g_DRTeamRolled[team] = true;
     if (groups.Length == 0)
@@ -749,22 +860,27 @@ bool DR_AssignOpening(int team)
     }
     int roll = GetRandomInt(0, 99);
     g_DRTeamAccepted[team] = DR_AcceptRoll(roll, DR_OPENING_CHANCE);
+    ArrayList roles = null;
+    char sourceRound[128];
     if (g_DRTeamAccepted[team])
-        groups.GetString(GetRandomInt(0, groups.Length - 1), sourceRound, sizeof(sourceRound));
+    {
+        roles = view_as<ArrayList>(groups.Get(GetRandomInt(0, groups.Length - 1)));
+        g_DRCatalog.GetArray(roles.Get(0), record, sizeof(DRRecord));
+        strcopy(sourceRound, sizeof(sourceRound), record.sourceRound);
+    }
     delete groups;
     PrintToServer("[DemoReplay] opening_roll round=%d team=%d roll=%d accepted=%d source=%s",
         g_DRRoundSerial, team, roll, g_DRTeamAccepted[team], sourceRound);
-    if (!g_DRTeamAccepted[team])
+    if (roles == null)
         return false;
     for (int pass = 0; pass < 2; pass++)
-        for (int i = 0; i < g_DRCatalog.Length; i++)
+        for (int i = 0; i < roles.Length; i++)
         {
-            DRRecord record;
-            g_DRCatalog.GetArray(i, record, sizeof(DRRecord));
-            int utility;
+            int role = roles.Get(i);
+            g_DRCatalog.GetArray(role, record, sizeof(DRRecord));
+            int utility = 0;
             for (int kind = 0; kind < 4; kind++) utility += record.grenades[kind];
-            if (!record.opening || record.team != team || record.pistol != pistol
-                || !StrEqual(record.sourceRound, sourceRound) || (pass == 0) != (utility > 0))
+            if ((pass == 0) != (utility > 0))
                 continue;
             int client = DR_FindOpeningClient(team, record, used);
             if (client == 0)
@@ -774,12 +890,15 @@ bool DR_AssignOpening(int team)
             }
             used[client] = true;
             g_DRClient[client].controlEpoch = DR_BeginControl(client);
-            g_DRClient[client].role = i;
+            g_DRClient[client].role = role;
+            g_DRClient[client].serial = GetClientSerial(client);
+            g_DRClient[client].round = g_DRRoundSerial;
             g_DRClient[client].playbackInstance = 0;
             g_DRClient[client].preparing = true;
             g_DRClient[client].consumed = true;
             g_DRClient[client].startedAt = GetGameTime();
             g_DRClient[client].nextMoveAt = 0.0;
+            DR_RequestPreparation(g_DRClient[client].preparation, record.path, record.freezeFrame);
             PrintToServer("[DemoReplay] opening_assigned round=%d serial=%d rec=%s",
                 g_DRRoundSerial, GetClientSerial(client), record.id);
         }
@@ -948,6 +1067,47 @@ bool DR_Paused()
         || GameRules_GetProp("m_bCTTimeOutActive") != 0;
 }
 
+bool DR_OpeningMemberIsCurrent(int member, DRRecord record)
+{
+    return DR_IsClient(member) && GetClientSerial(member) == g_DRClient[member].serial
+        && g_DRClient[member].round == g_DRRoundSerial
+        && g_DRClient[member].controlEpoch == g_DRControlEpoch[member] && GetClientTeam(member) == record.team
+        && !DR_TReplayBlocked(member) && !BotMimic_IsPlayerMimicing(member)
+        && DR_OpeningEquipmentMatches(member, record) && DR_RecordAvailable(record);
+}
+
+int DR_OpeningGroupReadiness(int team)
+{
+    bool found = false, waiting = false;
+    float now = GetGameTime();
+    for (int member = 1; member <= MaxClients; member++)
+    {
+        int role = g_DRClient[member].role;
+        if (!g_DRClient[member].preparing || role < 0 || role >= g_DRCatalog.Length) continue;
+        DRRecord record;
+        g_DRCatalog.GetArray(role, record, sizeof(DRRecord));
+        if (record.team != team) continue;
+        found = true;
+        if (!DR_OpeningMemberIsCurrent(member, record) || now - g_DRClient[member].startedAt > 12.0)
+            return -1;
+        int preparation = DR_GetPreparationStatus(g_DRClient[member].preparation);
+        if (preparation < 0)
+        {
+            DR_RecordPreparationFailed(record, DR_GetPreparationError(g_DRClient[member].preparation));
+            return -1;
+        }
+
+        float origin[3], velocity[3];
+        GetClientAbsOrigin(member, origin);
+        GetEntPropVector(member, Prop_Data, "m_vecAbsVelocity", velocity);
+        velocity[2] = 0.0;
+        if (preparation == 0 || GetVectorDistance(origin, record.origin) > 45.0 || GetVectorLength(velocity) > 20.0
+            || (GetEntityFlags(member) & FL_ONGROUND) == 0)
+            waiting = true;
+    }
+    return !found ? -1 : waiting ? 0 : 1;
+}
+
 void DR_TryStartOpening(int client)
 {
     if (DR_TReplayBlocked(client))
@@ -959,26 +1119,15 @@ void DR_TryStartOpening(int client)
         return;
     int team = GetClientTeam(client);
     if (!g_DRTeamAccepted[team] || g_DRTeamStarted[team]) return;
-    for (int member = 1; member <= MaxClients; member++)
+    int readiness = DR_OpeningGroupReadiness(team);
+    if (readiness < 0)
     {
-        int role = g_DRClient[member].role;
-        if (!g_DRClient[member].preparing || role < 0 || role >= g_DRCatalog.Length) continue;
-        DRRecord record;
-        g_DRCatalog.GetArray(role, record, sizeof(DRRecord));
-        if (record.team != team) continue;
-        if (!DR_IsClient(member) || DR_TReplayBlocked(member) || !DR_OpeningEquipmentMatches(member, record))
-        {
-            DR_ClearOpeningTeam(team, "opening_member_lost");
-            return;
-        }
-        float origin[3], velocity[3];
-        GetClientAbsOrigin(member, origin);
-        GetEntPropVector(member, Prop_Data, "m_vecAbsVelocity", velocity);
-        velocity[2] = 0.0;
-        if (GetVectorDistance(origin, record.origin) > 45.0 || GetVectorLength(velocity) > 20.0
-            || (GetEntityFlags(member) & FL_ONGROUND) == 0)
-            return;
+        DR_ClearOpeningTeam(team, "opening_preparation_failed");
+        return;
     }
+    if (readiness == 0) return;
+
+    int groupRound = g_DRRoundSerial;
     g_DRTeamStarted[team] = true;
     for (int member = 1; member <= MaxClients; member++)
     {
@@ -987,9 +1136,9 @@ void DR_TryStartOpening(int client)
         DRRecord record;
         g_DRCatalog.GetArray(role, record, sizeof(DRRecord));
         if (record.team != team) continue;
-        if (DR_TReplayBlocked(member))
+        if (!DR_OpeningMemberIsCurrent(member, record))
         {
-            DR_ClearOpeningTeam(team, "postplant_blocked");
+            DR_ClearOpeningTeam(team, "opening_member_lost");
             return;
         }
         g_DRClient[member].active = true;
@@ -998,11 +1147,16 @@ void DR_TryStartOpening(int client)
         g_DRClient[member].startedAt = GetGameTime();
         int serial = g_DRClient[member].serial, round = g_DRClient[member].round, instance;
         int epoch = g_DRClient[member].controlEpoch;
-        BMError result = DR_PlayRecordForTask(member, record.path, record.freezeFrame, false, instance);
+        BMError result = DR_StartAutomaticRecord(member, record, record.freezeFrame, false, g_DRClient[member].preparation, instance);
         if (!g_DRClient[member].active || g_DRClient[member].serial != serial
             || g_DRClient[member].round != round || g_DRClient[member].role != role
-            || g_DRClient[member].controlEpoch != epoch)
+            || g_DRClient[member].controlEpoch != epoch || !g_DRTeamStarted[team])
+        {
+            if (g_DRRoundSerial == groupRound && g_DRTeamStarted[team])
+                DR_ClearOpeningTeam(team, "opening_start_replaced");
             return;
+        }
+        DR_ReleasePreparation(g_DRClient[member].preparation);
         g_DRClient[member].playbackInstance = instance;
         int startedEpoch = epoch + 1;
         if (startedEpoch == 0) startedEpoch++;
@@ -1010,6 +1164,11 @@ void DR_TryStartOpening(int client)
             g_DRClient[member].controlEpoch = g_DRControlEpoch[member];
         PrintToServer("[DemoReplay] opening_start_requested round=%d serial=%d rec=%s start=%d result=%d",
             g_DRRoundSerial, GetClientSerial(member), record.id, record.freezeFrame, result);
+        if (result == BM_FileNotFound && DR_RecordAvailable(record))
+        {
+            DR_ProbeRecordFile(record.fileIndex, DR_FileProbeTime(), true);
+            return;
+        }
         if (result != BM_NoError || !DR_MatchesOpeningPlayback(member))
         {
             DR_ClearOpeningTeam(team, "opening_start_failed");
@@ -1021,6 +1180,13 @@ void DR_TryStartOpening(int client)
 void DR_UpdateGrenadePause(bool paused)
 {
     float now = GetGameTime();
+    if (paused && g_DRProbePauseAt < 0.0)
+        g_DRProbePauseAt = now;
+    else if (!paused && g_DRProbePauseAt >= 0.0)
+    {
+        g_DRProbePausedTime += now - g_DRProbePauseAt;
+        g_DRProbePauseAt = -1.0;
+    }
     for (int client = 1; client <= MaxClients; client++)
     {
         if (paused)
@@ -1053,6 +1219,8 @@ void DR_UpdateGrenadePause(bool paused)
 
 public void OnGameFrame()
 {
+    int tick = GetGameTickCount();
+    PumpBotNavWork(tick);
     if (!g_DRRoundActive || g_DRCatalog == null) return;
     bool paused = DR_Paused();
     DR_UpdateGrenadePause(paused);
@@ -1060,6 +1228,8 @@ public void OnGameFrame()
     for (int client = 1; client <= MaxClients; client++)
         DR_ProcessTaskRefresh(client);
     if (paused) return;
+    DR_PumpFileProbes(tick);
+    DR_PumpGrenadeScans(tick);
     for (int client = 1; client <= MaxClients; client++)
     {
         if (g_DRClient[client].active && !g_DRClient[client].firstFrame
@@ -1197,6 +1367,82 @@ BMError DR_PlayRecordForTask(int client, const char[] path, int startFrame, bool
     return error == SP_ERROR_NONE ? result : BM_BadParameter;
 }
 
+void DR_RequestPreparation(DRPreparation request, const char[] path, int startFrame)
+{
+    request.core = null;
+    request.id = 0;
+    Handle core = FindPluginByFile("botmimic.smx");
+    if (core == null) return;
+    Function submit = GetFunctionByName(core, "BM_RequestRecordPreparation");
+    if (submit == INVALID_FUNCTION || GetFunctionByName(core, "BM_GetRecordPreparationStatus") == INVALID_FUNCTION
+        || GetFunctionByName(core, "BM_ReleaseRecordPreparation") == INVALID_FUNCTION
+        || GetFunctionByName(core, "BM_StartPreparedRecordForTask") == INVALID_FUNCTION)
+        return;
+
+    request.core = core;
+    int id;
+    Call_StartFunction(core, submit);
+    Call_PushString(path);
+    Call_PushCell(startFrame);
+    if (Call_Finish(id) == SP_ERROR_NONE)
+        request.id = id;
+}
+
+int DR_GetPreparationStatus(DRPreparation request)
+{
+    if (request.core == null) return 1;
+    if (request.id <= 0 || FindPluginByFile("botmimic.smx") != request.core)
+        return -1;
+    int status;
+    Call_StartFunction(request.core, GetFunctionByName(request.core, "BM_GetRecordPreparationStatus"));
+    Call_PushCell(request.id);
+    return Call_Finish(status) == SP_ERROR_NONE ? status : -1;
+}
+
+BMError DR_GetPreparationError(DRPreparation request)
+{
+    if (request.core == null || request.id <= 0 || FindPluginByFile("botmimic.smx") != request.core)
+        return BM_BadParameter;
+    Function query = GetFunctionByName(request.core, "BM_GetRecordPreparationError");
+    if (query == INVALID_FUNCTION)
+        return BM_BadParameter;
+
+    BMError failure;
+    Call_StartFunction(request.core, query);
+    Call_PushCell(request.id);
+    return Call_Finish(failure) == SP_ERROR_NONE ? failure : BM_BadParameter;
+}
+
+void DR_ReleasePreparation(DRPreparation request)
+{
+    Handle core = request.core;
+    int id = request.id;
+    request.core = null;
+    request.id = 0;
+    if (core == null || id <= 0 || FindPluginByFile("botmimic.smx") != core)
+        return;
+    Call_StartFunction(core, GetFunctionByName(core, "BM_ReleaseRecordPreparation"));
+    Call_PushCell(id);
+    Call_Finish();
+}
+
+BMError DR_StartAutomaticRecord(int client, DRRecord record, int startFrame, bool alignStart, DRPreparation request, int &instance)
+{
+    if (request.core == null)
+        return DR_PlayRecordForTask(client, record.path, startFrame, alignStart, instance);
+    instance = 0;
+    if (request.id <= 0 || FindPluginByFile("botmimic.smx") != request.core)
+        return BM_BadParameter;
+
+    BMError result;
+    Call_StartFunction(request.core, GetFunctionByName(request.core, "BM_StartPreparedRecordForTask"));
+    Call_PushCell(client);
+    Call_PushCell(request.id);
+    Call_PushCell(alignStart);
+    Call_PushCellRef(instance);
+    return Call_Finish(result) == SP_ERROR_NONE ? result : BM_BadParameter;
+}
+
 public void BotMimic_OnPlayerStopsMimicing(int client, char[] name, char[] category, char[] path)
 {
     int instance;
@@ -1251,7 +1497,7 @@ bool DR_GrenadeIdle(int client)
         && !(HasEntProp(weapon, Prop_Send, "m_fThrowTime") && GetEntPropFloat(weapon, Prop_Send, "m_fThrowTime") > 0.0);
 }
 
-bool DR_GrenadePhaseAllowed(int client, bool continuing = false)
+bool DR_GrenadePhaseAllowed(int client, bool continuing = false, bool checkRetakeBudget = true)
 {
     if (!DR_IsClient(client) || DR_TReplayBlocked(client) || !DR_FormalRound() || !g_bFreezetimeEnd || DR_Paused()
         || (DR_IsReserved(client) && !DR_OwnsGrenade(client))
@@ -1263,7 +1509,8 @@ bool DR_GrenadePhaseAllowed(int client, bool continuing = false)
     if (g_bBombPlanted && GetClientTeam(client) == CS_TEAM_CT
         && (task == DEFUSE_BOMB || task == FIND_TICKING_BOMB || task == GUARD_BOMB_DEFUSER))
         return false;
-    if (!continuing && g_bBombPlanted && GetClientTeam(client) == CS_TEAM_CT && !HasRetakeReplayBudget(client))
+    if (!continuing && checkRetakeBudget && g_bBombPlanted && GetClientTeam(client) == CS_TEAM_CT
+        && GetRetakeReplayBudget(client) != BotNav_Reachable)
         return false;
     if (!continuing && GetEntProp(client, Prop_Send, "m_bIsScoped"))
         return false;
@@ -1343,17 +1590,145 @@ bool DR_MatchesGrenadePlayback(int client)
 
 bool DR_RecordAvailable(DRRecord record)
 {
-    ArrayList loaded = BotMimic_GetLoadedRecordList();
-    char category[64];
-    BMFileHeader header;
-    return FileExists(record.path) && loaded != null && loaded.FindString(record.path) != -1
-        && BotMimic_GetFileCategory(record.path, category, sizeof(category))
-        && StrEqual(category, record.category)
-        && BotMimic_GetFileHeaders(record.path, header, sizeof(BMFileHeader)) == BM_NoError
-        && header.BMFH_tickCount > 0 && header.BMFH_tickCount == record.frames
-        && StrEqual(header.BMFH_recordName, record.headerName)
-        && GetVectorDistance(header.BMFH_initialPosition, record.origin, true) <= 0.0001
-        && (!record.opening || (record.freezeFrame >= 0 && record.freezeFrame < header.BMFH_tickCount));
+    DRCatalogFile file;
+    g_DRFiles.GetArray(record.fileIndex, file, sizeof(DRCatalogFile));
+    return file.available && !file.invalid;
+}
+
+float DR_FileProbeTime()
+{
+    return (g_DRProbePauseAt < 0.0 ? GetGameTime() : g_DRProbePauseAt) - g_DRProbePausedTime;
+}
+
+void DR_SetRecordFileAvailability(int fileIndex, DRCatalogFile file, bool available, float now)
+{
+    bool changed = file.available != available;
+    file.available = available;
+    file.recheckAt = now + DR_FILE_RECHECK_INTERVAL;
+    g_DRFiles.SetArray(fileIndex, file, sizeof(DRCatalogFile));
+    if (!available) g_DRUnavailableFiles.Push(fileIndex);
+    if (changed)
+        PrintToServer("[DemoReplay] catalog_file_available path=%s available=%d", file.path, available);
+}
+
+void DR_RecordPreparationFailed(DRRecord record, BMError failure)
+{
+    DRCatalogFile file;
+    g_DRFiles.GetArray(record.fileIndex, file, sizeof(DRCatalogFile));
+    if (!file.available || file.invalid)
+        return;
+
+    int recheck = g_DRPreparationRechecks.FindValue(record.fileIndex);
+    if (failure == BM_BadFile || failure == BM_NewerBinaryVersion)
+    {
+        file.invalid = true;
+        g_DRFiles.SetArray(record.fileIndex, file, sizeof(DRCatalogFile));
+        if (recheck != -1) g_DRPreparationRechecks.Erase(recheck);
+        PrintToServer("[DemoReplay] catalog_file_invalid path=%s error=%d", file.path, failure);
+    }
+    else if (failure == BM_FileNotFound)
+    {
+        if (recheck != -1) g_DRPreparationRechecks.Erase(recheck);
+        DR_SetRecordFileAvailability(record.fileIndex, file, false, DR_FileProbeTime());
+    }
+    else if (recheck == -1)
+    {
+        g_DRPreparationRechecks.Push(record.fileIndex);
+    }
+}
+
+int DR_ActiveProbeRecord(int client, bool opening)
+{
+    if (opening)
+        return (g_DRClient[client].preparing || DR_OwnsOpening(client)) ? g_DRClient[client].role : -1;
+    return DR_OwnsGrenade(client) ? g_DRGrenade[client].record : -1;
+}
+
+void DR_ProbeRecordFile(int fileIndex, float now, bool unavailableAtStart = false)
+{
+    int requested = g_DRPreparationRechecks.FindValue(fileIndex);
+    if (requested != -1) g_DRPreparationRechecks.Erase(requested);
+    DRCatalogFile file;
+    g_DRFiles.GetArray(fileIndex, file, sizeof(DRCatalogFile));
+    bool previouslyAvailable = file.available;
+    bool available = false;
+    if (!unavailableAtStart)
+    {
+        if (previouslyAvailable)
+            available = FileExists(file.path);
+        else
+        {
+            File probe = OpenFile(file.path, "rb");
+            available = probe != null;
+            delete probe;
+        }
+    }
+
+    DR_SetRecordFileAvailability(fileIndex, file, available, now);
+    if (available || !previouslyAvailable) return;
+    for (int client = 1; client <= MaxClients; client++)
+    {
+        DRRecord record;
+        int role = DR_ActiveProbeRecord(client, false);
+        if (role >= 0 && role < g_DRCatalog.Length)
+        {
+            g_DRCatalog.GetArray(role, record, sizeof(DRRecord));
+            if (record.fileIndex == fileIndex)
+                DR_StopGrenade(client, "core_catalog");
+        }
+        role = DR_ActiveProbeRecord(client, true);
+        if (role >= 0 && role < g_DRCatalog.Length)
+        {
+            g_DRCatalog.GetArray(role, record, sizeof(DRRecord));
+            if (record.fileIndex == fileIndex)
+                DR_ClearOpeningTeam(record.team, "core_catalog");
+        }
+    }
+}
+
+void DR_PumpFileProbes(int tick)
+{
+    if (g_DRFileProbeTick == tick || DR_Paused()) return;
+    g_DRFileProbeTick = tick;
+
+    float now = DR_FileProbeTime(), earliest;
+    int selected = -1;
+    DRCatalogFile file;
+    for (int opening = 0; opening <= 1 && selected == -1; opening++)
+        for (int client = 1; client <= MaxClients; client++)
+        {
+            if (!DR_IsClient(client)) continue;
+            int role = DR_ActiveProbeRecord(client, opening != 0);
+            if (role < 0 || role >= g_DRCatalog.Length) continue;
+            DRRecord record;
+            g_DRCatalog.GetArray(role, record, sizeof(DRRecord));
+            g_DRFiles.GetArray(record.fileIndex, file, sizeof(DRCatalogFile));
+            if (file.available && !file.invalid && file.recheckAt <= now && (selected == -1 || file.recheckAt < earliest))
+            {
+                selected = record.fileIndex;
+                earliest = file.recheckAt;
+            }
+        }
+    if (selected == -1 && g_DRPreparationRechecks.Length != 0)
+        selected = g_DRPreparationRechecks.Get(0);
+    if (selected == -1 && g_DRUnavailableFiles.Length != 0)
+    {
+        int unavailable = g_DRUnavailableFiles.Get(0);
+        g_DRFiles.GetArray(unavailable, file, sizeof(DRCatalogFile));
+        if (file.recheckAt <= now)
+        {
+            g_DRUnavailableFiles.Erase(0);
+            selected = unavailable;
+        }
+    }
+    if (selected != -1)
+        DR_ProbeRecordFile(selected, now);
+}
+
+bool DR_HasActionWeapon(int client, int defIndex)
+{
+    int weapon = eItems_FindWeaponByDefIndex(client, defIndex);
+    return IsValidEntity(weapon) && GetEntPropEnt(weapon, Prop_Send, "m_hOwnerEntity") == client;
 }
 
 bool DR_ActionEligible(int client, DRRecord record, float now)
@@ -1361,8 +1736,7 @@ bool DR_ActionEligible(int client, DRRecord record, float now)
     if (!record.action || !DR_IsClient(client) || DR_TReplayBlocked(client) || !DR_GrenadePhaseAllowed(client, DR_OwnsGrenade(client))
         || g_bBombPlanted || GetClientTeam(client) != record.team)
         return false;
-    int weapon = eItems_FindWeaponByDefIndex(client, record.requiredWeaponDefIndex);
-    if (!IsValidEntity(weapon) || GetEntPropEnt(weapon, Prop_Send, "m_hOwnerEntity") != client)
+    if (!DR_HasActionWeapon(client, record.requiredWeaponDefIndex))
         return false;
     if (DR_OwnsGrenade(client))
     {
@@ -1376,48 +1750,151 @@ bool DR_ActionEligible(int client, DRRecord record, float now)
         && GetVectorDistance(origin, record.triggerOrigin, true) <= 250.0 * 250.0;
 }
 
+bool DR_GrenadeScanIsCurrent(int client)
+{
+    return DR_IsClient(client) && GetClientSerial(client) == g_DRGrenadeScan[client].serial
+        && g_DRRoundSerial == g_DRGrenadeScan[client].round
+        && g_DRControlEpoch[client] == g_DRGrenadeScan[client].epoch
+        && GetClientTeam(client) == g_DRGrenadeScan[client].team
+        && !DR_HasPendingTaskRefresh(client) && g_DRGrenade[client].stage == DR_GrenadeStageIdle;
+}
+
+int DR_NextGrenadeScanClient(int tick)
+{
+    int selected = 0;
+    for (int client = 1; client <= MaxClients; client++)
+    {
+        if (g_DRGrenadeScan[client].serial == 0 || g_DRGrenadeScan[client].lastPumpTick == tick)
+            continue;
+        if (selected == 0 || g_DRGrenadeScan[client].order < g_DRGrenadeScan[selected].order)
+            selected = client;
+    }
+    return selected;
+}
+
+void DR_SnapshotGrenadeInventory(int client, DRGrenadeScan scan)
+{
+    scan.grenades[DR_Smoke] = DR_CountWeapon(client, CSWeapon_SMOKEGRENADE) > 0;
+    scan.grenades[DR_Flash] = DR_CountWeapon(client, CSWeapon_FLASHBANG) > 0;
+    scan.grenades[DR_HE] = DR_CountWeapon(client, CSWeapon_HEGRENADE) > 0;
+    scan.grenades[DR_Fire] = DR_CountWeapon(client, CSWeapon_MOLOTOV) > 0 || DR_CountWeapon(client, CSWeapon_INCGRENADE) > 0;
+    if (g_DRActionIndex[scan.team].Length != 0)
+    {
+        scan.actionGlock = DR_HasActionWeapon(client, DEFIDX_GLOCK);
+        scan.actionAK = DR_HasActionWeapon(client, DEFIDX_AK47);
+    }
+}
+
+int DR_AdvanceGrenadeScan(int client, int budget)
+{
+    DRGrenadeScan scan;
+    scan = g_DRGrenadeScan[client];
+    if (scan.kind == 0 && scan.cursor == 0)
+        DR_SnapshotGrenadeInventory(client, scan);
+
+    int processed = 0;
+    while (scan.kind <= 4)
+    {
+        ArrayList candidates = scan.kind == 4 ? g_DRActionIndex[scan.team] : g_DRGrenadeIndex[scan.team][scan.kind];
+        if (scan.cursor == candidates.Length)
+        {
+            scan.kind++;
+            scan.cursor = 0;
+            continue;
+        }
+        if (processed == budget)
+            break;
+
+        int index = candidates.Get(scan.cursor++);
+        processed++;
+        DRRecord record;
+        g_DRCatalog.GetArray(index, record, sizeof(DRRecord));
+        float distance = GetVectorDistance(scan.origin, record.action ? record.triggerOrigin : record.origin, true);
+        if (!DR_RecordAvailable(record)
+            || (scan.selected != -1 && (distance > scan.distance
+                || (distance == scan.distance && strcmp(record.id, scan.id) >= 0))))
+            continue;
+
+        if (record.action)
+        {
+            if (!(record.requiredWeaponDefIndex == DEFIDX_GLOCK ? scan.actionGlock : scan.actionAK)
+                || distance > 250.0 * 250.0 || GetGameTime() - record.actionTimestamp < 25.0)
+                continue;
+        }
+        else if (!scan.grenades[record.kind] || DR_GrenadeUsedThisRound(record.team, record.path)
+            || DR_StartOccupied(client, index)
+            || (record.targetKnown && DR_EffectBlocked(record.team, record.kind, record.target)))
+            continue;
+
+        scan.selected = index;
+        scan.distance = distance;
+        strcopy(scan.id, sizeof(scan.id), record.id);
+    }
+
+    if (scan.kind > 4)
+    {
+        g_DRGrenadeScan[client].serial = 0;
+        if (scan.selected != -1)
+            DR_AssignGrenade(client, scan.selected);
+    }
+    else
+    {
+        scan.order = ++g_DRGrenadeScanOrder;
+        g_DRGrenadeScan[client] = scan;
+    }
+    return processed;
+}
+
+void DR_PumpGrenadeScans(int tick)
+{
+    if (g_DRGrenadeScanTick == tick || DR_Paused()) return;
+    g_DRGrenadeScanTick = tick;
+    int remaining = DR_GRENADE_SCAN_BUDGET;
+    while (remaining > 0)
+    {
+        int client = DR_NextGrenadeScanClient(tick);
+        if (client == 0) return;
+        g_DRGrenadeScan[client].lastPumpTick = tick;
+        if (!DR_GrenadeScanIsCurrent(client) || !DR_GrenadePhaseAllowed(client, false, false))
+        {
+            g_DRGrenadeScan[client].serial = 0;
+            continue;
+        }
+        if (g_bBombPlanted && g_DRGrenadeScan[client].team == CS_TEAM_CT)
+        {
+            BotNavStatus retake = GetRetakeReplayBudget(client);
+            if (retake == BotNav_Pending)
+                continue;
+            if (retake == BotNav_Unreachable)
+            {
+                g_DRGrenadeScan[client].serial = 0;
+                continue;
+            }
+        }
+        remaining -= DR_AdvanceGrenadeScan(client, remaining);
+    }
+}
+
 void DR_TryGrenade(int client)
 {
     if (!DR_IsClient(client) || DR_HasPendingTaskRefresh(client) || DR_TReplayBlocked(client)
-        || g_DRCatalog == null || g_DRGrenade[client].stage != DR_GrenadeStageIdle)
+        || g_DRCatalog == null || g_DRGrenade[client].stage != DR_GrenadeStageIdle
+        || g_DRGrenadeScan[client].serial != 0)
         return;
     float now = GetGameTime();
-    if (now < g_DRNextGrenadeScan[client] || !DR_GrenadePhaseAllowed(client)) return;
+    if (now < g_DRNextGrenadeScan[client] || !DR_GrenadePhaseAllowed(client, false, false)) return;
     g_DRNextGrenadeScan[client] = now + 1.0;
-    int team = GetClientTeam(client), selected = -1;
-    float origin[3], selectedDistance;
-    char selectedID[64];
-    GetClientAbsOrigin(client, origin);
-    for (int kind = 0; kind <= 4; kind++)
-    {
-        ArrayList candidates = kind == 4 ? g_DRActionIndex[team] : g_DRGrenadeIndex[team][kind];
-        if (candidates == null) continue;
-        for (int i = 0; i < candidates.Length; i++)
-        {
-            int index = candidates.Get(i);
-            DRRecord record;
-            g_DRCatalog.GetArray(index, record, sizeof(DRRecord));
-            float distance = GetVectorDistance(origin, record.action ? record.triggerOrigin : record.origin, true);
-            if (record.action && !DR_ActionEligible(client, record, now)) continue;
-            if (!record.action && (DR_GrenadeUsedThisRound(record.team, record.path)
-                || DR_StartOccupied(client, index)))
-                continue;
-            if ((selected != -1 && distance > selectedDistance) || (!record.action && (DR_CountWeapon(client, DR_InventoryGrenadeWeapon(client, record.targetWeapon)) == 0
-                || (record.targetKnown && DR_EffectBlocked(record.team, record.kind, record.target)))))
-                continue;
-            if (!DR_RecordAvailable(record))
-            {
-                PrintToServer("[DemoReplay] grenade_unavailable rec=%s reason=core_catalog", record.id);
-                continue;
-            }
-            if (selected != -1 && distance == selectedDistance && strcmp(record.id, selectedID) >= 0)
-                continue;
-            selected = index;
-            selectedDistance = distance;
-            strcopy(selectedID, sizeof(selectedID), record.id);
-        }
-    }
-    if (selected != -1) DR_AssignGrenade(client, selected);
+
+    DRGrenadeScan scan;
+    scan.serial = GetClientSerial(client);
+    scan.round = g_DRRoundSerial;
+    scan.epoch = g_DRControlEpoch[client];
+    scan.team = GetClientTeam(client);
+    scan.order = ++g_DRGrenadeScanOrder;
+    scan.lastPumpTick = -1;
+    scan.selected = -1;
+    GetClientAbsOrigin(client, scan.origin);
+    g_DRGrenadeScan[client] = scan;
 }
 
 int DR_FindEffect(int id)
@@ -1530,6 +2007,7 @@ void DR_StopGrenade(int client, const char[] reason, bool stopMimic = true, int 
     }
     if (record.action) strcopy(result, sizeof(result), "action");
     g_DRGrenade[client].stage = DR_GrenadeStageIdle;
+    DR_ReleasePreparation(g_DRGrenade[client].preparation);
     g_DRGrenade[client].playbackInstance = 0;
     g_DRGrenade[client].equippedWeaponRef = INVALID_ENT_REFERENCE;
     int index = DR_FindEffect(g_DRGrenade[client].reservation);
@@ -1616,6 +2094,7 @@ void DR_AssignGrenade(int client, int recordIndex)
     GetClientAbsOrigin(client, g_DRGrenade[client].progressOrigin);
     g_DRGrenade[client].nextMoveAt = 0.0;
     g_DRGrenade[client].startedAt = 0.0;
+    DR_RequestPreparation(g_DRGrenade[client].preparation, record.path, 0);
     PrintToServer("[DemoReplay] %s_selected round=%d serial=%d kind=%d reservation=%d rec=%s source=%.3f,%.3f,%.3f tick=%d",
         record.action ? "action" : "grenade", g_DRRoundSerial, GetClientSerial(client), record.action ? -1 : view_as<int>(record.kind),
         reservation, record.id, record.target[0], record.target[1], record.target[2], GetGameTickCount());
@@ -1690,6 +2169,12 @@ void DR_UpdateGrenade(int client)
     if (!DR_RecordAvailable(record))
     {
         DR_StopGrenade(client, "core_catalog");
+        return;
+    }
+    if (g_DRGrenade[client].stage == DR_GrenadeStageApproaching && DR_GetPreparationStatus(g_DRGrenade[client].preparation) < 0)
+    {
+        DR_RecordPreparationFailed(record, DR_GetPreparationError(g_DRGrenade[client].preparation));
+        DR_StopGrenade(client, "record_preparation_failed");
         return;
     }
     if (record.action && !DR_ActionEligible(client, record, GetGameTime()))
@@ -1805,6 +2290,16 @@ void DR_StartGrenade(int client, int recordIndex)
         DR_StopGrenade(client, "start_state_changed");
         return;
     }
+    int preparation = DR_GetPreparationStatus(g_DRGrenade[client].preparation);
+    if (preparation == 0)
+        return;
+    if (preparation < 0)
+    {
+        DR_RecordPreparationFailed(record, DR_GetPreparationError(g_DRGrenade[client].preparation));
+        DR_StopGrenade(client, "record_preparation_failed");
+        return;
+    }
+
     g_DRGrenade[client].stage = DR_GrenadeStagePlaying;
     g_DRGrenade[client].startedAt = GetGameTime();
     PrintToServer("[DemoReplay] grenade_approach_finished round=%d serial=%d rec=%s elapsed=%.3f speed=%.3f",
@@ -1812,11 +2307,12 @@ void DR_StartGrenade(int client, int recordIndex)
         GetGameTime() - g_DRGrenade[client].assignedAt, GetVectorLength(velocity));
     int reservation = g_DRGrenade[client].reservation, serial = g_DRGrenade[client].serial;
     int round = g_DRGrenade[client].round, epoch = g_DRGrenade[client].controlEpoch, instance;
-    BMError result = DR_PlayRecordForTask(client, record.path, 0, !record.action, instance);
+    BMError result = DR_StartAutomaticRecord(client, record, 0, !record.action, g_DRGrenade[client].preparation, instance);
     if (g_DRGrenade[client].stage != DR_GrenadeStagePlaying || g_DRGrenade[client].reservation != reservation
         || g_DRGrenade[client].serial != serial || g_DRGrenade[client].round != round
         || g_DRGrenade[client].controlEpoch != epoch)
         return;
+    DR_ReleasePreparation(g_DRGrenade[client].preparation);
     g_DRGrenade[client].playbackInstance = instance;
     int startedEpoch = epoch + 1;
     if (startedEpoch == 0) startedEpoch++;
@@ -1824,7 +2320,9 @@ void DR_StartGrenade(int client, int recordIndex)
         g_DRGrenade[client].controlEpoch = g_DRControlEpoch[client];
     PrintToServer("[DemoReplay] grenade_start_requested round=%d serial=%d reservation=%d result=%d",
         g_DRRoundSerial, GetClientSerial(client), g_DRGrenade[client].reservation, result);
-    if (result != BM_NoError || !DR_MatchesGrenadePlayback(client))
+    if (result == BM_FileNotFound && DR_RecordAvailable(record))
+        DR_ProbeRecordFile(record.fileIndex, DR_FileProbeTime(), true);
+    else if (result != BM_NoError || !DR_MatchesGrenadePlayback(client))
         DR_StopGrenade(client, "start_failed");
 }
 
@@ -2156,6 +2654,7 @@ void DR_UpdateEffects()
 
 void DR_ResetRound()
 {
+    InvalidateBotNavWork();
     for (int client = 1; client <= MaxClients; client++)
     {
         DR_BeginControl(client);
