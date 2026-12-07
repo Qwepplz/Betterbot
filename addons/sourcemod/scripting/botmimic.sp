@@ -79,6 +79,7 @@ enum struct FileHeader {
 	ArrayList FH_bookmarks;
 	ArrayList FH_frames;
     bool FH_releaseWhenIdle;
+    int FH_generation;
 }
 
 enum struct Bookmarks {
@@ -98,6 +99,47 @@ float g_fInitialPosition[MAXPLAYERS+1][3];
 float g_fInitialAngles[MAXPLAYERS+1][3];
 
 int g_iCurrentAdditionalTeleportIndex[MAXPLAYERS+1];
+
+#define BM_TELEPORT_FIELDS 7
+#define BM_PREP_WORK_BUDGET 256
+
+enum struct BMStartState
+{
+    CSWeaponID weapon;
+    int teleportIndex;
+    int bookmarkIndex;
+    int bookmarkFrame;
+    float position[3];
+    float angles[3];
+}
+
+enum struct BMPreparation
+{
+    int id;
+    char path[PLATFORM_MAX_PATH];
+    int generation;
+    int startFrame;
+    int status;
+    BMError failure;
+    bool prefixReady;
+    int prefixFrame;
+    int bookmarkCursor;
+    BMStartState start;
+}
+
+ArrayList g_BMPreparations;
+int g_BMNextRecordGeneration;
+int g_BMNextPreparation;
+int g_BMPreparationTick = -1;
+File g_BMReadFile;
+char g_BMReadPath[PLATFORM_MAX_PATH];
+FileHeader g_BMReadHeader;
+ArrayList g_BMReadTeleports;
+int g_BMReadBookmark;
+int g_BMReadFrame;
+int g_BMReadNextStart;
+int g_BMReadTeleportCount;
+CSWeaponID g_BMReadWeapon;
 
 StringMap g_hLoadedRecords;
 StringMap g_hLoadedRecordsAdditionalTeleport;
@@ -129,7 +171,6 @@ bool g_RecordedGrenadeStarted[MAXPLAYERS+1];
 bool g_RecordedGrenadeCommitted[MAXPLAYERS+1];
 int g_RecordedGrenadeInheritedButtons[MAXPLAYERS+1];
 bool g_RecordedGrenadeInputWindow[MAXPLAYERS+1];
-int g_RecordedInputStart[MAXPLAYERS+1];
 bool g_WeaponSelectionPending[MAXPLAYERS+1];
 bool g_bValidTeleportCall[MAXPLAYERS+1];
 BookmarkWhileMimicing g_iBotMimicNextBookmarkTick[MAXPLAYERS+1];
@@ -194,6 +235,7 @@ public void OnPluginStart()
 	
 	// Maps path to .rec -> record enum
 	g_hLoadedRecords = new StringMap();
+	g_BMPreparations = new ArrayList(sizeof(BMPreparation));
 	g_hLoadedRecordsAdditionalTeleport = new StringMap();
 	
 	// Maps path to .rec -> record category
@@ -318,6 +360,8 @@ public void OnMapStart()
 public void OnPluginEnd()
 {
     g_PluginEnding = true;
+    BM_DiscardRecordReader();
+    delete g_BMPreparations;
     for (int client = 1; client <= MaxClients; client++)
         if (g_hBotMimicsRecord[client] != null)
             StopMimicPlayback(client);
@@ -551,7 +595,7 @@ public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3
         g_RecordedGrenadeRef[client] = INVALID_ENT_REFERENCE;
         g_RecordedGrenadeStarted[client] = false;
         g_RecordedGrenadeCommitted[client] = false;
-        BM_InitRecordedGrenadeInput(client);
+        BM_InitRecordedGrenadeInput(client, iFrame.playerButtons);
     }
     if (BM_IsGrenade(g_RecordedWeapon[client]))
     {
@@ -800,7 +844,6 @@ public int GoToBookmark(Handle plugin, int numParams)
     }
     g_WeaponSelectionPending[client] = true;
     g_bBotSwitchedWeapon[client] = false;
-    g_RecordedInputStart[client] = iBookmark.BKM_frame;
     g_iBotMimicTick[client] = iBookmark.BKM_frame;
 	g_iCurrentAdditionalTeleportIndex[client] = iBookmark.BKM_additionalTeleportTick;
 	
@@ -915,7 +958,8 @@ void ReleaseUnusedFrames(const char[] path)
 {
     FileHeader header;
     if (!g_hLoadedRecords.GetArray(path, header, sizeof(FileHeader))
-        || !header.FH_releaseWhenIdle || header.FH_frames == null)
+        || !header.FH_releaseWhenIdle || header.FH_frames == null
+        || BM_HasPreparationForPath(path, header.FH_generation))
         return;
     for (int client = 1; client <= MaxClients; client++)
         if (g_hBotMimicsRecord[client] == header.FH_frames)
@@ -1210,154 +1254,515 @@ void ParseRecordsInDirectory(const char[] sPath, const char[] sCategory, bool su
 	delete hDir;
 }
 
-BMError LoadRecordFromFile(const char[] path, const char[] sCategory, FileHeader headerInfo, bool onlyHeader, bool forceReload)
+BMError BM_ReadRecordHeader(File file, FileHeader header)
 {
-	if(!FileExists(path))
-		return BM_FileNotFound;
-	
-	// Make sure the handle references are null in the input structure.
-	headerInfo.FH_frames = null;
-	headerInfo.FH_bookmarks = null;
-
-	// Already loaded that file?
-	bool bAlreadyLoaded = false;
-	if(g_hLoadedRecords.GetArray(path, headerInfo, sizeof(FileHeader)))
-	{
-		// Header already loaded.
-		if(onlyHeader && !forceReload)
-			return BM_NoError;
-		
-		bAlreadyLoaded = true;
-	}
-	
-	File hFile = OpenFile(path, "rb");
-	if(hFile == null)
-		return BM_FileNotFound;
-	
-	int iMagic;
-	hFile.ReadInt32(iMagic);
-	if(iMagic != BM_MAGIC)
-	{
-		delete hFile;
+	int magic, nameLength;
+	if (!file.ReadInt32(magic) || magic != BM_MAGIC || !file.ReadUint8(header.FH_binaryFormatVersion))
 		return BM_BadFile;
-	}
-	
-	int iBinaryFormatVersion;
-	hFile.ReadUint8(iBinaryFormatVersion);
-	headerInfo.FH_binaryFormatVersion = iBinaryFormatVersion;
-	
-	if(iBinaryFormatVersion > BINARY_FORMAT_VERSION)
-	{
-		delete hFile;
+	if (header.FH_binaryFormatVersion > BINARY_FORMAT_VERSION)
 		return BM_NewerBinaryVersion;
-	}
-	
-	int iRecordTime, iNameLength;
-	hFile.ReadInt32(iRecordTime);
-	hFile.ReadUint8(iNameLength);
-	char[] sRecordName = new char[iNameLength+1];
-	hFile.ReadString(sRecordName, iNameLength+1, iNameLength);
-	sRecordName[iNameLength] = '\0';
-	
-	hFile.Read(headerInfo.FH_initialPosition, 3, 4);
-	hFile.Read(headerInfo.FH_initialAngles, 2, 4);
-	
-	int iTickCount;
-	hFile.ReadInt32(iTickCount);
-	
-	int iBookmarkCount;
-	if(iBinaryFormatVersion >= 0x02)
-	{
-		hFile.ReadInt32(iBookmarkCount);
-	}
-	headerInfo.FH_bookmarkCount = iBookmarkCount;
-	
-	headerInfo.FH_recordEndTime = iRecordTime;
-	strcopy(headerInfo.FH_recordName, MAX_RECORD_NAME_LENGTH, sRecordName);
-	headerInfo.FH_tickCount = iTickCount;
+	if (!file.ReadInt32(header.FH_recordEndTime) || !file.ReadUint8(nameLength))
+		return BM_BadFile;
 
-	delete headerInfo.FH_frames;
-	delete headerInfo.FH_bookmarks;
-	ArrayList hAT;
-	if(g_hLoadedRecordsAdditionalTeleport.GetValue(path, hAT))
-	{
- 		delete hAT;
- 		g_hLoadedRecordsAdditionalTeleport.Remove(path);
-	}
-	
-	//PrintToServer("Record %s:", sRecordName);
-	//PrintToServer("File %s:", path);
-	//PrintToServer("EndTime: %d, BinaryVersion: 0x%x, ticks: %d, initialPosition: %f,%f,%f, initialAngles: %f,%f,%f", iRecordTime, iBinaryFormatVersion, iTickCount, headerInfo.FH_initialPosition[0], headerInfo.FH_initialPosition[1], headerInfo.FH_initialPosition[2], headerInfo.FH_initialAngles[0], headerInfo.FH_initialAngles[1], headerInfo.FH_initialAngles[2]);
-	
-	if (iBookmarkCount > 0)
-	{
-		// Read in all bookmarks
-		ArrayList hBookmarks = new ArrayList(sizeof(Bookmarks));
-		
-		Bookmarks iBookmark;
-		for(int i=0;i<iBookmarkCount;i++)
-		{
-			hFile.ReadInt32(iBookmark.BKM_frame);
-			hFile.ReadInt32(iBookmark.BKM_additionalTeleportTick);
-			hFile.ReadString(iBookmark.BKM_name, MAX_BOOKMARK_NAME_LENGTH);
-			hBookmarks.PushArray(iBookmark, sizeof(Bookmarks));
-		}
-		
-		headerInfo.FH_bookmarks = hBookmarks;
-	}
-	
-	g_hLoadedRecords.SetArray(path, headerInfo, sizeof(FileHeader));
-	g_hLoadedRecordsCategory.SetString(path, sCategory);
-	
-	if(!bAlreadyLoaded)
-		g_hSortedRecordList.PushString(path);
-	
-	if(g_hSortedCategoryList.FindString(sCategory) == -1)
-		g_hSortedCategoryList.PushString(sCategory);
-	
-	// Sort it by record end time
-	SortRecordList();
-	
-	if(onlyHeader)
-	{
-		delete hFile;
-		return BM_NoError;
-	}
-	
-	// Read in all the saved frames
-	ArrayList hRecordFrames = new ArrayList(sizeof(FrameInfo));
-	ArrayList hAdditionalTeleport = new ArrayList(sizeof(AdditionalTeleport));
-	
-	FrameInfo iFrame;
-	for(int i=0;i<iTickCount;i++)
-	{
-		hFile.Read(iFrame, sizeof(FrameInfo), 4);
-		hRecordFrames.PushArray(iFrame, sizeof(FrameInfo));
-		
-		if(iFrame.additionalFields & (ADDITIONAL_FIELD_TELEPORTED_ORIGIN|ADDITIONAL_FIELD_TELEPORTED_ANGLES|ADDITIONAL_FIELD_TELEPORTED_VELOCITY))
-		{
-			AdditionalTeleport iAT;
-			if(iFrame.additionalFields & ADDITIONAL_FIELD_TELEPORTED_ORIGIN)
-				hFile.Read(iAT.atOrigin, 3, 4);
-			if(iFrame.additionalFields & ADDITIONAL_FIELD_TELEPORTED_ANGLES)
-				hFile.Read(iAT.atAngles, 3, 4);
-			if(iFrame.additionalFields & ADDITIONAL_FIELD_TELEPORTED_VELOCITY)
-				hFile.Read(iAT.atVelocity, 3, 4);
-			iAT.atFlags = iFrame.additionalFields & (ADDITIONAL_FIELD_TELEPORTED_ORIGIN|ADDITIONAL_FIELD_TELEPORTED_ANGLES|ADDITIONAL_FIELD_TELEPORTED_VELOCITY);
-			hAdditionalTeleport.PushArray(iAT, sizeof(AdditionalTeleport));
-		}
-	}
-	
-	headerInfo.FH_frames = hRecordFrames;
-	
-	g_hLoadedRecords.SetArray(path, headerInfo, sizeof(FileHeader));
-	if(hAdditionalTeleport.Length > 0)
-		g_hLoadedRecordsAdditionalTeleport.SetValue(path, hAdditionalTeleport);
-	else
-		delete hAdditionalTeleport;
-	
-	delete hFile;
+	char[] recordName = new char[nameLength + 1];
+	if (nameLength != 0 && file.ReadString(recordName, nameLength + 1, nameLength) != nameLength)
+		return BM_BadFile;
+	recordName[nameLength] = '\0';
+	strcopy(header.FH_recordName, sizeof(header.FH_recordName), recordName);
+	header.FH_initialAngles[2] = 0.0;
+	header.FH_bookmarkCount = 0;
+	if (file.Read(header.FH_initialPosition, 3, 4) != 3 || file.Read(header.FH_initialAngles, 2, 4) != 2
+		|| !file.ReadInt32(header.FH_tickCount) || header.FH_tickCount <= 0
+		|| (header.FH_binaryFormatVersion >= 0x02 && !file.ReadInt32(header.FH_bookmarkCount))
+		|| header.FH_bookmarkCount < 0)
+		return BM_BadFile;
 	return BM_NoError;
+}
+
+bool BM_ReadBookmark(File file, int tickCount, Bookmarks bookmark)
+{
+	if (!file.ReadInt32(bookmark.BKM_frame) || !file.ReadInt32(bookmark.BKM_additionalTeleportTick)
+		|| bookmark.BKM_frame < 0 || bookmark.BKM_frame >= tickCount || bookmark.BKM_additionalTeleportTick < 0)
+		return false;
+
+	for (int index = 0; index < sizeof(bookmark.BKM_name); index++)
+	{
+		int value;
+		if (!file.ReadUint8(value)) return false;
+		bookmark.BKM_name[index] = value;
+		if (value == 0) return true;
+	}
+	return false;
+}
+
+bool BM_ReadFrame(File file, FrameInfo frame, AdditionalTeleport teleport)
+{
+	if (file.Read(frame, sizeof(FrameInfo), 4) != sizeof(FrameInfo) || (frame.additionalFields & ~BM_TELEPORT_FIELDS) != 0)
+		return false;
+
+	teleport.atFlags = frame.additionalFields & BM_TELEPORT_FIELDS;
+	return ((teleport.atFlags & ADDITIONAL_FIELD_TELEPORTED_ORIGIN) == 0 || file.Read(teleport.atOrigin, 3, 4) == 3)
+		&& ((teleport.atFlags & ADDITIONAL_FIELD_TELEPORTED_ANGLES) == 0 || file.Read(teleport.atAngles, 3, 4) == 3)
+		&& ((teleport.atFlags & ADDITIONAL_FIELD_TELEPORTED_VELOCITY) == 0 || file.Read(teleport.atVelocity, 3, 4) == 3);
+}
+
+bool BM_SameRecordHeader(FileHeader a, FileHeader b)
+{
+	return a.FH_recordEndTime == b.FH_recordEndTime && a.FH_binaryFormatVersion == b.FH_binaryFormatVersion
+		&& a.FH_tickCount == b.FH_tickCount && a.FH_bookmarkCount == b.FH_bookmarkCount
+		&& StrEqual(a.FH_recordName, b.FH_recordName)
+		&& GetVectorDistance(a.FH_initialPosition, b.FH_initialPosition, true) == 0.0
+		&& GetVectorDistance(a.FH_initialAngles, b.FH_initialAngles, true) == 0.0;
+}
+
+void BM_PublishRecord(const char[] path, const char[] category, FileHeader header, ArrayList teleports)
+{
+	FileHeader previous;
+	bool registered = g_hLoadedRecords.GetArray(path, previous, sizeof(FileHeader));
+	header.FH_generation = registered && BM_SameRecordHeader(previous, header)
+		? previous.FH_generation : ++g_BMNextRecordGeneration;
+	if (registered)
+	{
+		header.FH_releaseWhenIdle = header.FH_releaseWhenIdle || previous.FH_releaseWhenIdle;
+		if (previous.FH_bookmarks != header.FH_bookmarks)
+			delete previous.FH_bookmarks;
+		if (previous.FH_frames != header.FH_frames)
+			delete previous.FH_frames;
+	}
+
+	g_hLoadedRecords.SetArray(path, header, sizeof(FileHeader));
+	g_hLoadedRecordsCategory.SetString(path, category);
+	if (teleports != null && teleports.Length > 0)
+		g_hLoadedRecordsAdditionalTeleport.SetValue(path, teleports);
+	else
+		delete teleports;
+
+	if (!registered)
+		g_hSortedRecordList.PushString(path);
+	bool newCategory = g_hSortedCategoryList.FindString(category) == -1;
+	if (newCategory)
+		g_hSortedCategoryList.PushString(category);
+	if (!registered || newCategory || previous.FH_recordEndTime != header.FH_recordEndTime)
+		SortRecordList();
+}
+
+BMError LoadRecordFromFile(const char[] path, const char[] category, FileHeader headerInfo, bool onlyHeader, bool forceReload)
+{
+	if (!FileExists(path))
+		return BM_FileNotFound;
+	if (onlyHeader && !forceReload && g_hLoadedRecords.GetArray(path, headerInfo, sizeof(FileHeader)))
+		return BM_NoError;
+
+	File file = OpenFile(path, "rb");
+	if (file == null)
+		return BM_FileNotFound;
+
+	FileHeader decoded;
+	BMError error = BM_ReadRecordHeader(file, decoded);
+	if (error == BM_NoError && decoded.FH_bookmarkCount > 0)
+	{
+		decoded.FH_bookmarks = new ArrayList(sizeof(Bookmarks));
+		Bookmarks bookmark;
+		for (int index = 0; index < decoded.FH_bookmarkCount; index++)
+		{
+			if (!BM_ReadBookmark(file, decoded.FH_tickCount, bookmark))
+			{
+				error = BM_BadFile;
+				break;
+			}
+			decoded.FH_bookmarks.PushArray(bookmark, sizeof(Bookmarks));
+		}
+	}
+	ArrayList teleports = null;
+	if (error == BM_NoError && !onlyHeader)
+	{
+		decoded.FH_frames = new ArrayList(sizeof(FrameInfo));
+		teleports = new ArrayList(sizeof(AdditionalTeleport));
+		FrameInfo frame;
+		AdditionalTeleport teleport;
+		for (int index = 0; index < decoded.FH_tickCount; index++)
+		{
+			if (!BM_ReadFrame(file, frame, teleport))
+			{
+				error = BM_BadFile;
+				break;
+			}
+			decoded.FH_frames.PushArray(frame, sizeof(FrameInfo));
+			if (teleport.atFlags != 0)
+				teleports.PushArray(teleport, sizeof(AdditionalTeleport));
+		}
+	}
+	delete file;
+	if (error != BM_NoError)
+	{
+		delete decoded.FH_bookmarks;
+		delete decoded.FH_frames;
+		delete teleports;
+		return error;
+	}
+
+	BM_PublishRecord(path, category, decoded, teleports);
+	headerInfo = decoded;
+	return BM_NoError;
+}
+
+void BM_AccumulatePrefix(FrameInfo frame, CSWeaponID &weapon, int &teleportIndex)
+{
+    if (frame.newWeapon != CSWeapon_NONE)
+        weapon = frame.newWeapon;
+    if ((frame.additionalFields & BM_TELEPORT_FIELDS) != 0)
+        teleportIndex++;
+}
+
+void BM_SetStartPose(FrameInfo frame, BMStartState start)
+{
+    Array_Copy(frame.origin, start.position, 3);
+    Array_Copy(frame.predictedAngles, start.angles, 2);
+    start.angles[2] = 0.0;
+}
+
+void BM_InitializeStart(FileHeader header, BMStartState start)
+{
+    start.weapon = CSWeapon_NONE;
+    start.teleportIndex = 0;
+    start.bookmarkIndex = -1;
+    start.bookmarkFrame = -1;
+    Array_Copy(header.FH_initialPosition, start.position, 3);
+    Array_Copy(header.FH_initialAngles, start.angles, 3);
+}
+
+int BM_FindPreparation(int id)
+{
+    if (id <= 0 || g_BMPreparations == null) return -1;
+    BMPreparation request;
+    for (int index = 0; index < g_BMPreparations.Length; index++)
+    {
+        g_BMPreparations.GetArray(index, request, sizeof(BMPreparation));
+        if (request.id == id) return index;
+    }
+    return -1;
+}
+
+bool BM_CurrentPreparation(BMPreparation request, FileHeader header)
+{
+    return g_hLoadedRecords.GetArray(request.path, header, sizeof(FileHeader))
+        && request.generation == header.FH_generation && request.startFrame < header.FH_tickCount;
+}
+
+bool BM_HasPreparationForPath(const char[] path, int generation)
+{
+    if (g_BMPreparations == null) return false;
+    BMPreparation request;
+    for (int index = 0; index < g_BMPreparations.Length; index++)
+    {
+        g_BMPreparations.GetArray(index, request, sizeof(BMPreparation));
+        if (request.status >= 0 && request.generation == generation && StrEqual(request.path, path))
+            return true;
+    }
+    return false;
+}
+
+public int BM_RequestRecordPreparation(const char[] path, int startFrame)
+{
+    FileHeader header;
+    if (g_PluginEnding || g_BMPreparations == null || startFrame < 0 || strlen(path) >= PLATFORM_MAX_PATH
+        || !g_hLoadedRecords.GetArray(path, header, sizeof(FileHeader)) || startFrame >= header.FH_tickCount)
+        return 0;
+
+    BMPreparation request;
+    request.id = ++g_BMNextPreparation;
+    request.generation = header.FH_generation;
+    request.startFrame = startFrame;
+    strcopy(request.path, sizeof(request.path), path);
+    BM_InitializeStart(header, request.start);
+    request.prefixReady = startFrame == 0;
+    g_BMPreparations.PushArray(request, sizeof(BMPreparation));
+    if (!request.prefixReady && g_BMReadFile != null && request.generation == g_BMReadHeader.FH_generation && StrEqual(path, g_BMReadPath)
+        && startFrame >= g_BMReadFrame && (g_BMReadNextStart == -1 || startFrame < g_BMReadNextStart))
+        g_BMReadNextStart = startFrame;
+    return request.id;
+}
+
+public int BM_GetRecordPreparationStatus(int id)
+{
+    int index = BM_FindPreparation(id);
+    if (index == -1) return -1;
+    BMPreparation request;
+    FileHeader header;
+    g_BMPreparations.GetArray(index, request, sizeof(BMPreparation));
+    if (!BM_CurrentPreparation(request, header)
+        || (request.status == 1 && header.FH_frames == null))
+        return -1;
+    return request.status;
+}
+
+public BMError BM_GetRecordPreparationError(int id)
+{
+    int index = BM_FindPreparation(id);
+    if (index == -1) return BM_BadParameter;
+    BMPreparation request;
+    FileHeader header;
+    g_BMPreparations.GetArray(index, request, sizeof(BMPreparation));
+    return BM_CurrentPreparation(request, header) ? request.failure : BM_BadParameter;
+}
+
+public void BM_ReleaseRecordPreparation(int id)
+{
+    int index = BM_FindPreparation(id);
+    if (index == -1) return;
+    BMPreparation request;
+    g_BMPreparations.GetArray(index, request, sizeof(BMPreparation));
+    g_BMPreparations.Erase(index);
+    if (g_BMReadFile != null && StrEqual(request.path, g_BMReadPath)
+        && !BM_HasPreparationForPath(g_BMReadPath, g_BMReadHeader.FH_generation))
+        BM_DiscardRecordReader();
+    ReleaseUnusedFrames(request.path);
+}
+
+int BM_FindPendingRecordPreparation()
+{
+    BMPreparation request;
+    for (int index = 0; index < g_BMPreparations.Length; index++)
+    {
+        g_BMPreparations.GetArray(index, request, sizeof(BMPreparation));
+        if (request.status == 0) return index;
+    }
+    return -1;
+}
+
+int BM_NextReaderStart(int minimumFrame)
+{
+    int selected = -1;
+    BMPreparation request;
+    for (int index = 0; index < g_BMPreparations.Length; index++)
+    {
+        g_BMPreparations.GetArray(index, request, sizeof(BMPreparation));
+        if (request.status == 0 && !request.prefixReady && request.generation == g_BMReadHeader.FH_generation
+            && request.startFrame >= minimumFrame && StrEqual(g_BMReadPath, request.path)
+            && (selected == -1 || request.startFrame < selected))
+            selected = request.startFrame;
+    }
+    return selected;
+}
+
+void BM_CaptureReaderStart(FrameInfo frame)
+{
+    BMPreparation request;
+    for (int index = 0; index < g_BMPreparations.Length; index++)
+    {
+        g_BMPreparations.GetArray(index, request, sizeof(BMPreparation));
+        if (request.status != 0 || request.prefixReady || request.generation != g_BMReadHeader.FH_generation
+            || request.startFrame != g_BMReadFrame || !StrEqual(g_BMReadPath, request.path))
+            continue;
+        request.start.weapon = g_BMReadWeapon;
+        request.start.teleportIndex = g_BMReadTeleportCount;
+        BM_SetStartPose(frame, request.start);
+        request.prefixReady = true;
+        g_BMPreparations.SetArray(index, request, sizeof(BMPreparation));
+    }
+    g_BMReadNextStart = BM_NextReaderStart(g_BMReadFrame + 1);
+}
+
+void BM_DiscardRecordReader()
+{
+    delete g_BMReadFile;
+    delete g_BMReadHeader.FH_frames;
+    delete g_BMReadHeader.FH_bookmarks;
+    delete g_BMReadTeleports;
+    g_BMReadPath[0] = '\0';
+}
+
+void BM_FailRecordReader(BMError error)
+{
+    BMPreparation request;
+    for (int index = 0; index < g_BMPreparations.Length; index++)
+    {
+        g_BMPreparations.GetArray(index, request, sizeof(BMPreparation));
+        if (request.status == 0 && request.generation == g_BMReadHeader.FH_generation && StrEqual(request.path, g_BMReadPath))
+        {
+            request.status = -1;
+            request.failure = error;
+            g_BMPreparations.SetArray(index, request, sizeof(BMPreparation));
+        }
+    }
+    BM_DiscardRecordReader();
+}
+
+void BM_BeginRecordReader(BMPreparation request, FileHeader header)
+{
+    strcopy(g_BMReadPath, sizeof(g_BMReadPath), request.path);
+    g_BMReadHeader.FH_generation = request.generation;
+    g_BMReadFile = OpenFile(request.path, "rb");
+    if (g_BMReadFile == null)
+    {
+        BM_FailRecordReader(BM_FileNotFound);
+        return;
+    }
+    BMError error = BM_ReadRecordHeader(g_BMReadFile, g_BMReadHeader);
+    if (error == BM_NoError && !BM_SameRecordHeader(header, g_BMReadHeader))
+        error = BM_BadFile;
+    if (error != BM_NoError)
+    {
+        BM_FailRecordReader(error);
+        return;
+    }
+    if (g_BMReadHeader.FH_bookmarkCount != 0)
+        g_BMReadHeader.FH_bookmarks = new ArrayList(sizeof(Bookmarks));
+    g_BMReadHeader.FH_frames = new ArrayList(sizeof(FrameInfo));
+    g_BMReadHeader.FH_releaseWhenIdle = true;
+    g_BMReadTeleports = new ArrayList(sizeof(AdditionalTeleport));
+    g_BMReadBookmark = 0;
+    g_BMReadFrame = 0;
+    g_BMReadNextStart = BM_NextReaderStart(0);
+    g_BMReadWeapon = CSWeapon_NONE;
+    g_BMReadTeleportCount = 0;
+}
+
+bool BM_ReaderStillNeeded()
+{
+    FileHeader header;
+    return g_hLoadedRecords.GetArray(g_BMReadPath, header, sizeof(FileHeader))
+        && header.FH_generation == g_BMReadHeader.FH_generation && header.FH_frames == null;
+}
+
+void BM_FinishRecordReader()
+{
+    char category[64];
+    if (!g_hLoadedRecordsCategory.GetString(g_BMReadPath, category, sizeof(category)))
+        strcopy(category, sizeof(category), DEFAULT_CATEGORY);
+    BM_PublishRecord(g_BMReadPath, category, g_BMReadHeader, g_BMReadTeleports);
+    g_BMReadHeader.FH_frames = null;
+    g_BMReadHeader.FH_bookmarks = null;
+    g_BMReadTeleports = null;
+    BM_DiscardRecordReader();
+}
+
+int BM_AdvanceRecordReader(int budget)
+{
+    if (!BM_ReaderStillNeeded())
+    {
+        BM_DiscardRecordReader();
+        return 0;
+    }
+
+    int used = 0;
+    Bookmarks bookmark;
+    while (used < budget && g_BMReadBookmark < g_BMReadHeader.FH_bookmarkCount)
+    {
+        used++;
+        if (!BM_ReadBookmark(g_BMReadFile, g_BMReadHeader.FH_tickCount, bookmark))
+        {
+            BM_FailRecordReader(BM_BadFile);
+            return used;
+        }
+        g_BMReadHeader.FH_bookmarks.PushArray(bookmark, sizeof(Bookmarks));
+        g_BMReadBookmark++;
+    }
+
+    FrameInfo frame;
+    AdditionalTeleport teleport;
+    while (used < budget && g_BMReadFrame < g_BMReadHeader.FH_tickCount)
+    {
+        used++;
+        if (!BM_ReadFrame(g_BMReadFile, frame, teleport))
+        {
+            BM_FailRecordReader(BM_BadFile);
+            return used;
+        }
+        if (g_BMReadFrame == g_BMReadNextStart)
+            BM_CaptureReaderStart(frame);
+        BM_AccumulatePrefix(frame, g_BMReadWeapon, g_BMReadTeleportCount);
+        g_BMReadHeader.FH_frames.PushArray(frame, sizeof(FrameInfo));
+        if (teleport.atFlags != 0)
+            g_BMReadTeleports.PushArray(teleport, sizeof(AdditionalTeleport));
+        g_BMReadFrame++;
+    }
+    if (g_BMReadFrame == g_BMReadHeader.FH_tickCount)
+        BM_FinishRecordReader();
+
+    return used;
+}
+
+int BM_AdvanceCachedPreparation(BMPreparation request, FileHeader header, int budget)
+{
+    int used = 0;
+    FrameInfo frame;
+    while (!request.prefixReady && used < budget)
+    {
+        header.FH_frames.GetArray(request.prefixFrame, frame, sizeof(FrameInfo));
+        used++;
+        if (request.prefixFrame == request.startFrame)
+        {
+            BM_SetStartPose(frame, request.start);
+            request.prefixReady = true;
+        }
+        else
+            BM_AccumulatePrefix(frame, request.start.weapon, request.start.teleportIndex);
+        request.prefixFrame++;
+    }
+    Bookmarks bookmark;
+    while (request.prefixReady && used < budget && request.bookmarkCursor < header.FH_bookmarkCount)
+    {
+        int index = request.bookmarkCursor++;
+        header.FH_bookmarks.GetArray(index, bookmark, sizeof(Bookmarks));
+        used++;
+        if (bookmark.BKM_frame >= request.startFrame)
+        {
+            request.start.bookmarkFrame = bookmark.BKM_frame;
+            request.start.bookmarkIndex = index;
+            break;
+        }
+    }
+    if (request.prefixReady && (request.start.bookmarkIndex != -1 || request.bookmarkCursor >= header.FH_bookmarkCount))
+        request.status = 1;
+    return used;
+}
+
+void BM_PumpRecordPreparation(int tick, bool paused)
+{
+    if (g_BMPreparationTick == tick || paused || g_PluginEnding) return;
+    g_BMPreparationTick = tick;
+    int budget = BM_PREP_WORK_BUDGET;
+    bool opened = false;
+    while (budget > 0)
+    {
+        if (g_BMReadFile != null)
+        {
+            budget -= BM_AdvanceRecordReader(budget);
+            if (g_BMReadFile != null) return;
+            continue;
+        }
+        int index = BM_FindPendingRecordPreparation();
+        if (index == -1) return;
+        BMPreparation request;
+        FileHeader header;
+        g_BMPreparations.GetArray(index, request, sizeof(BMPreparation));
+        if (!BM_CurrentPreparation(request, header))
+        {
+            request.status = -1;
+            g_BMPreparations.SetArray(index, request, sizeof(BMPreparation));
+        }
+        else if (header.FH_frames != null)
+        {
+            budget -= BM_AdvanceCachedPreparation(request, header, budget);
+            g_BMPreparations.SetArray(index, request, sizeof(BMPreparation));
+        }
+        else
+        {
+            if (opened) return;
+            opened = true;
+            BM_BeginRecordReader(request, header);
+        }
+    }
+}
+
+public void OnGameFrame()
+{
+    if (g_BMPreparations == null || g_BMPreparations.Length == 0) return;
+    bool paused = GameRules_GetProp("m_bMatchWaitingForResume") != 0
+        || GameRules_GetProp("m_bTerroristTimeOutActive") != 0
+        || GameRules_GetProp("m_bCTTimeOutActive") != 0;
+    BM_PumpRecordPreparation(GetGameTickCount(), paused);
 }
 
 void SortRecordList()
@@ -1388,6 +1793,69 @@ public BMError BM_PlayRecordForTask(int client, const char[] path, int startFram
     if (strlen(path) >= PLATFORM_MAX_PATH) return BM_BadParameter;
     if (!FileExists(path)) return BM_FileNotFound;
     return PlayRecord(client, path, instance, startFrame, BMPlayback_Legacy, alignStart);
+}
+
+void BM_BuildSynchronousStart(FileHeader header, int startFrame, BMPlaybackMode mode, BMStartState start)
+{
+    BM_InitializeStart(header, start);
+    FrameInfo frame;
+    for (int tick = 0; tick < startFrame; tick++)
+    {
+        header.FH_frames.GetArray(tick, frame, sizeof(FrameInfo));
+        BM_AccumulatePrefix(frame, start.weapon, start.teleportIndex);
+    }
+    if (startFrame > 0 && mode == BMPlayback_Legacy)
+    {
+        header.FH_frames.GetArray(startFrame, frame, sizeof(FrameInfo));
+        BM_SetStartPose(frame, start);
+    }
+    Bookmarks bookmark;
+    for (int index = 0; index < header.FH_bookmarkCount; index++)
+    {
+        header.FH_bookmarks.GetArray(index, bookmark, sizeof(Bookmarks));
+        if (bookmark.BKM_frame >= startFrame)
+        {
+            start.bookmarkFrame = bookmark.BKM_frame;
+            start.bookmarkIndex = index;
+            break;
+        }
+    }
+}
+
+public BMError BM_StartPreparedRecordForTask(int client, int requestID, bool alignStart, int &instance)
+{
+    instance = 0;
+    if (client < 1 || client > MaxClients || !IsClientInGame(client) || g_PluginEnding || g_RejectingStart[client])
+        return BM_BadClient;
+    int index = BM_FindPreparation(requestID);
+    if (index == -1) return BM_BadParameter;
+    BMPreparation request;
+    FileHeader header;
+    g_BMPreparations.GetArray(index, request, sizeof(BMPreparation));
+    if (request.status != 1 || (alignStart && request.startFrame != 0)
+        || !BM_CurrentPreparation(request, header) || header.FH_frames == null)
+        return BM_BadParameter;
+    if (!FileExists(request.path))
+        return BM_FileNotFound;
+
+    if (g_hBotMimicsRecord[client] != null)
+    {
+        int serial = GetClientSerial(client);
+        StopMimicPlayback(client);
+        if (g_hBotMimicsRecord[client] != null)
+            return BM_NoError;
+        if (g_PluginEnding || !IsClientInGame(client) || serial != GetClientSerial(client))
+            return BM_BadClient;
+        index = BM_FindPreparation(requestID);
+        if (index == -1)
+            return BM_BadParameter;
+        g_BMPreparations.GetArray(index, request, sizeof(BMPreparation));
+        if (request.status != 1 || !BM_CurrentPreparation(request, header) || header.FH_frames == null)
+            return BM_BadParameter;
+    }
+
+    return BM_StartPlayback(client, request.path, header, request.start, request.startFrame, BMPlayback_Legacy,
+        alignStart, instance);
 }
 
 BMError PlayRecord(int client, const char[] path, int &instance, int startFrame = 0, BMPlaybackMode mode = BMPlayback_Legacy, bool alignStart = false)
@@ -1453,6 +1921,14 @@ BMError PlayRecord(int client, const char[] path, int &instance, int startFrame 
             }
         }
     }
+    BMStartState start;
+    BM_BuildSynchronousStart(iFileHeader, startFrame, mode, start);
+    return BM_StartPlayback(client, path, iFileHeader, start, startFrame, mode, alignStart, instance);
+}
+
+BMError BM_StartPlayback(int client, const char[] path, FileHeader iFileHeader, BMStartState start, int startFrame,
+    BMPlaybackMode mode, bool alignStart, int &instance)
+{
     g_PlaybackSerial[client]++;
     if (g_PlaybackSerial[client] == 0) g_PlaybackSerial[client]++;
     int playbackSerial = g_PlaybackSerial[client];
@@ -1463,55 +1939,19 @@ BMError PlayRecord(int client, const char[] path, int &instance, int startFrame 
     g_FirstFramePending[client] = true;
     g_AlignStartPending[client] = alignStart;
     g_hBotMimicsRecord[client] = iFileHeader.FH_frames;
-    g_RecordedInputStart[client] = startFrame;
     g_iBotMimicTick[client] = startFrame;
 	g_iBotMimicRecordTickCount[client] = iFileHeader.FH_tickCount;
-	g_iCurrentAdditionalTeleportIndex[client] = 0;
-    FrameInfo precedingFrame;
-    g_InitialRecordedWeapon[client] = CSWeapon_NONE;
-    for (int tick = 0; tick < startFrame; tick++)
-    {
-        iFileHeader.FH_frames.GetArray(tick, precedingFrame, sizeof(FrameInfo));
-        if (precedingFrame.newWeapon != CSWeapon_NONE)
-            g_InitialRecordedWeapon[client] = precedingFrame.newWeapon;
-        if (precedingFrame.additionalFields & 7)
-            g_iCurrentAdditionalTeleportIndex[client]++;
-    }
+    g_iCurrentAdditionalTeleportIndex[client] = start.teleportIndex;
+    g_InitialRecordedWeapon[client] = start.weapon;
     g_iBotActiveWeapon[client] = mode == BMPlayback_LiveInput || alignStart
         ? GetEntPropEnt(client, Prop_Send, "m_hActiveWeapon") : INVALID_ENT_REFERENCE;
 	g_bBotSwitchedWeapon[client] = false;
 	
-	// Cache at which tick we should fire the first OnPlayerMimicBookmark forward.
-	g_iBotMimicNextBookmarkTick[client].BWM_frame = -1;
-	g_iBotMimicNextBookmarkTick[client].BWM_index = -1;
-    UpdateNextBookmarkTick(client);
-    if (startFrame > 0 && iFileHeader.FH_bookmarks != null)
-    {
-        g_iBotMimicNextBookmarkTick[client].BWM_frame = -1;
-        for (int index = 0; index < iFileHeader.FH_bookmarkCount; index++)
-        {
-            Bookmarks bookmark;
-            iFileHeader.FH_bookmarks.GetArray(index, bookmark, sizeof(Bookmarks));
-            if (bookmark.BKM_frame >= startFrame)
-            {
-                g_iBotMimicNextBookmarkTick[client].BWM_frame = bookmark.BKM_frame;
-                g_iBotMimicNextBookmarkTick[client].BWM_index = index;
-                break;
-            }
-        }
-    }
+    g_iBotMimicNextBookmarkTick[client].BWM_frame = start.bookmarkFrame;
+    g_iBotMimicNextBookmarkTick[client].BWM_index = start.bookmarkIndex;
+    Array_Copy(start.position, g_fInitialPosition[client], 3);
+    Array_Copy(start.angles, g_fInitialAngles[client], 3);
 
-    Array_Copy(iFileHeader.FH_initialPosition, g_fInitialPosition[client], 3);
-    Array_Copy(iFileHeader.FH_initialAngles, g_fInitialAngles[client], 3);
-    if (startFrame > 0 && mode == BMPlayback_Legacy)
-    {
-        FrameInfo initialFrame;
-        iFileHeader.FH_frames.GetArray(startFrame, initialFrame, sizeof(FrameInfo));
-        Array_Copy(initialFrame.origin, g_fInitialPosition[client], 3);
-        Array_Copy(initialFrame.predictedAngles, g_fInitialAngles[client], 2);
-        g_fInitialAngles[client][2] = 0.0;
-    }
-	
 	SDKHook(client, SDKHook_WeaponCanSwitchTo, Hook_WeaponCanSwitchTo);
 	
 	char sCategory[64];
@@ -1616,38 +2056,29 @@ void BM_ClearRecordedWeapon(int client)
     g_RecordedGrenadeCommitted[client] = false;
     g_RecordedGrenadeInheritedButtons[client] = 0;
     g_RecordedGrenadeInputWindow[client] = false;
-    g_RecordedInputStart[client] = 0;
 }
 
-void BM_InitRecordedGrenadeInput(int client)
+void BM_InitRecordedGrenadeInput(int client, int recordedButtons)
 {
     g_RecordedGrenadeInheritedButtons[client] = 0;
     g_RecordedGrenadeInputWindow[client] = false;
     if (!BM_IsGrenade(g_RecordedWeapon[client])) return;
-    FrameInfo frame, previous;
-    int selectedAt = g_iBotMimicTick[client];
-    for (; selectedAt >= 0; selectedAt--)
+
+    int selectedButtons = recordedButtons & (IN_ATTACK | IN_ATTACK2);
+    if (selectedButtons == 0) return;
+
+    int tick = g_iBotMimicTick[client];
+    if (tick > 0)
     {
-        g_hBotMimicsRecord[client].GetArray(selectedAt, frame, sizeof(FrameInfo));
-        if (frame.newWeapon != CSWeapon_NONE) break;
+        FrameInfo previous;
+        g_hBotMimicsRecord[client].GetArray(tick - 1, previous, sizeof(FrameInfo));
+        if ((selectedButtons & ~previous.playerButtons) == 0)
+        {
+            g_RecordedGrenadeInheritedButtons[client] = selectedButtons;
+            return;
+        }
     }
-    if (selectedAt < 0 || !BM_IsGrenade(frame.newWeapon)) return;
-    // Weapon expectation may precede this play/seek, but its old input window may not.
-    if (selectedAt < g_RecordedInputStart[client]) selectedAt = g_RecordedInputStart[client];
-    g_hBotMimicsRecord[client].GetArray(selectedAt, frame, sizeof(FrameInfo));
-    int selectedButtons = frame.playerButtons & (IN_ATTACK | IN_ATTACK2);
-    if (selectedAt > 0)
-        g_hBotMimicsRecord[client].GetArray(selectedAt - 1, previous, sizeof(FrameInfo));
-    if (selectedButtons != 0 && (selectedButtons & ~previous.playerButtons) == 0)
-        g_RecordedGrenadeInheritedButtons[client] = selectedButtons;
-    for (int tick = selectedAt; tick <= g_iBotMimicTick[client]; tick++)
-    {
-        g_hBotMimicsRecord[client].GetArray(tick, frame, sizeof(FrameInfo));
-        int inputs = frame.playerButtons & (IN_ATTACK | IN_ATTACK2);
-        if (g_RecordedGrenadeInheritedButtons[client] != 0
-            ? inputs != g_RecordedGrenadeInheritedButtons[client] : inputs != 0)
-            g_RecordedGrenadeInputWindow[client] = true;
-    }
+    g_RecordedGrenadeInputWindow[client] = true;
 }
 
 bool BM_PrepareRecordedGrenade(int client, CSWeaponID expectedWeapon, int recordedButtons)

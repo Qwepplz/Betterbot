@@ -785,12 +785,24 @@ bool ReadRankMeMatchRows(int wins[RANKME_MATCH_SIZE], int losses[RANKME_MATCH_SI
 	return true;
 }
 
+int AppendRankMeMatchCase(char[] query, int capacity, int offset, const char[] field,
+	const int values[RANKME_MATCH_SIZE], int team)
+{
+	offset += FormatEx(query[offset], capacity - offset, "%s = CASE id", field);
+	for (int i = 0; i < RANKME_MATCH_SIZE; i++) {
+		if (team == -1 || g_RankMeMatchPlayers[i].team == team) {
+			offset += FormatEx(query[offset], capacity - offset, " WHEN %d THEN %d",
+				g_RankMeMatchPlayers[i].recordId, values[i]);
+		}
+	}
+	return offset + FormatEx(query[offset], capacity - offset, " ELSE %s END", field);
+}
+
 bool WriteRankMeMatchRows(int winningTeam, const int finalScores[RANKME_MATCH_SIZE], int wins[RANKME_MATCH_SIZE], int losses[RANKME_MATCH_SIZE])
 {
 	if (!ReadRankMeMatchRows(wins, losses) || (g_bMysql && !RankMeTableSupportsTransactions()))
 		return false;
 
-	char query[512];
 	for (int i = 0; i < RANKME_MATCH_SIZE; i++) {
 		bool won = g_RankMeMatchPlayers[i].team == winningTeam;
 		int count = won ? wins[i] : losses[i];
@@ -798,23 +810,35 @@ bool WriteRankMeMatchRows(int winningTeam, const int finalScores[RANKME_MATCH_SI
 			LogError("[RankMe] Cannot settle the match: result count exceeds the RankMe integer range");
 			return false;
 		}
-
-		FormatEx(query, sizeof(query), "UPDATE `%s` SET score = %d, %s = %d WHERE id = %d%s", g_sSQLTable,
-			finalScores[i], won ? "match_win" : "match_lose", count + 1, g_RankMeMatchPlayers[i].recordId,
-			g_bMysql ? " AND @rankme_settlement_session = CONNECTION_ID()" : "");
-		if (!SQL_FastQuery(g_hStatsDb, query)) {
-			LogRankMeMatchSqlError("Cannot write a match result row");
-			return false;
-		}
-		if (SQL_GetAffectedRows(g_hStatsDb) != 1) {
-			LogError("[RankMe] Cannot settle the match: an update did not affect one row for ID %d", g_RankMeMatchPlayers[i].recordId);
-			return false;
-		}
-
 		if (won)
 			wins[i]++;
 		else
 			losses[i]++;
+	}
+
+	char query[2048];
+	int offset = FormatEx(query, sizeof(query), "UPDATE `%s` SET ", g_sSQLTable);
+	offset = AppendRankMeMatchCase(query, sizeof(query), offset, "score", finalScores, -1);
+	offset += FormatEx(query[offset], sizeof(query) - offset, ", ");
+	offset = AppendRankMeMatchCase(query, sizeof(query), offset, "match_win", wins, winningTeam);
+	offset += FormatEx(query[offset], sizeof(query) - offset, ", ");
+	offset = AppendRankMeMatchCase(query, sizeof(query), offset, "match_lose", losses, 1 - winningTeam);
+	offset += FormatEx(query[offset], sizeof(query) - offset, " WHERE id IN (");
+	for (int i = 0; i < RANKME_MATCH_SIZE; i++) {
+		offset += FormatEx(query[offset], sizeof(query) - offset, "%s%d",
+			i == 0 ? "" : ",", g_RankMeMatchPlayers[i].recordId);
+	}
+	FormatEx(query[offset], sizeof(query) - offset, ")%s",
+		g_bMysql ? " AND @rankme_settlement_session = CONNECTION_ID()" : "");
+
+	if (!SQL_FastQuery(g_hStatsDb, query)) {
+		LogRankMeMatchSqlError("Cannot write the match result rows");
+		return false;
+	}
+	int affected = SQL_GetAffectedRows(g_hStatsDb);
+	if (affected != RANKME_MATCH_SIZE) {
+		LogError("[RankMe] Cannot settle the match: expected %d updated rows, got %d", RANKME_MATCH_SIZE, affected);
+		return false;
 	}
 	return true;
 }
