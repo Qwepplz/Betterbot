@@ -52,6 +52,10 @@ public void OnClientCookiesCached(int client)
     {
         g_iMusic[client] = StringToInt(value);
     }
+    else
+    {
+        g_iMusic[client] = -1;
+    }
     if (client < 1 || client > MaxClients)
     {
         return;
