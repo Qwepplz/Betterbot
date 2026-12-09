@@ -77,6 +77,7 @@ enum struct RankMePendingSettlement
 	int startScore;
 	int finalScore;
 	bool won;
+	float noticeAt;
 }
 
 RankMeMatchState g_RankMeMatchState;
@@ -680,6 +681,7 @@ public void Get5_OnRoundStart(Handle event)
 
 public void Get5_OnSeriesResult(Handle event)
 {
+	float noticeAt = GetTickedTime() + 3.0;
 	if (g_RankMeMatchState != RankMeMatch_Live || !g_bEnabled || !g_cvarGatherStats.BoolValue
 		|| !IsRankMeGet5Live()
 		|| GetFeatureStatus(FeatureType_Native, "Get5_GetMapNumber") != FeatureStatus_Available
@@ -706,7 +708,7 @@ public void Get5_OnSeriesResult(Handle event)
 	int roundMargin = tScore > ctScore ? tScore - ctScore : ctScore - tScore;
 	FinishRankMeRound();
 	ResetRankMeMatch();
-	CommitRankMeMatchResult(winner, roundMargin);
+	CommitRankMeMatchResult(winner, roundMargin, noticeAt);
 }
 
 void LogRankMeMatchSqlError(const char[] operation)
@@ -904,21 +906,55 @@ void AddRankMeSessionPoints(int client, int change)
 	g_aSession[client].SCORE = result;
 }
 
-void ApplyRankMeSessionSettlement(int client, int startScore, int finalScore, bool won)
+void ShowRankMeSettlementNotice(int serial, int startScore, int finalScore)
 {
+	int client = GetClientFromSerial(serial);
+	if (!IsRankMeClient(client) || !g_bChatChange || hidechat[client])
+		return;
+
 	int delta = finalScore - startScore;
-	AddRankMeSessionPoints(client, delta);
+	char color[9], change[24];
+	strcopy(color, sizeof(color), delta < 0 ? "{RED}" : "{YELLOW}");
+	FormatEx(change, sizeof(change), delta < 0 ? "%s%d" : "%s+%d", color, delta);
+	RankMePrintToChat(client, "%T", "MatchSettlement", client, startScore, change, delta == 0 ? "{NORMAL}" : color, finalScore);
+}
+
+public Action Timer_ShowRankMeSettlementNotice(Handle timer, DataPack pack)
+{
+	pack.Reset();
+	int serial = pack.ReadCell();
+	int startScore = pack.ReadCell();
+	int finalScore = pack.ReadCell();
+	ShowRankMeSettlementNotice(serial, startScore, finalScore);
+	return Plugin_Stop;
+}
+
+void ApplyRankMeSessionSettlement(int client, int startScore, int finalScore, bool won, float noticeAt)
+{
+	AddRankMeSessionPoints(client, finalScore - startScore);
 	if (won)
 		g_aSession[client].MATCH_WIN++;
 	else
 		g_aSession[client].MATCH_LOSE++;
 
-	if (g_bChatChange && !hidechat[client] && !IsFakeClient(client)) {
-		char color[9], change[24];
-		strcopy(color, sizeof(color), delta < 0 ? "{RED}" : "{YELLOW}");
-		FormatEx(change, sizeof(change), delta < 0 ? "%s%d" : "%s+%d", color, delta);
-		RankMePrintToChat(client, "%T", "MatchSettlement", client, startScore, change, delta == 0 ? "{NORMAL}" : color, finalScore);
+	if (IsFakeClient(client))
+		return;
+
+	int serial = GetClientSerial(client);
+	float delay = noticeAt - GetTickedTime();
+	if (delay <= 0.0) {
+		ShowRankMeSettlementNotice(serial, startScore, finalScore);
+		return;
 	}
+
+	DataPack pack;
+	if (CreateDataTimer(delay, Timer_ShowRankMeSettlementNotice, pack, TIMER_FLAG_NO_MAPCHANGE) == null) {
+		delete pack;
+		return;
+	}
+	pack.WriteCell(serial);
+	pack.WriteCell(startScore);
+	pack.WriteCell(finalScore);
 }
 
 void ClearRankMePendingSettlement(int client)
@@ -934,11 +970,12 @@ void ApplyPendingRankMeSettlement(int client)
 		return;
 
 	ApplyRankMeSessionSettlement(client, g_RankMePendingSettlement[client].startScore,
-		g_RankMePendingSettlement[client].finalScore, g_RankMePendingSettlement[client].won);
+		g_RankMePendingSettlement[client].finalScore, g_RankMePendingSettlement[client].won,
+		g_RankMePendingSettlement[client].noticeAt);
 }
 
 void PublishRankMeMatchResult(int winningTeam, const int finalScores[RANKME_MATCH_SIZE],
-	const int wins[RANKME_MATCH_SIZE], const int losses[RANKME_MATCH_SIZE])
+	const int wins[RANKME_MATCH_SIZE], const int losses[RANKME_MATCH_SIZE], float noticeAt)
 {
 	for (int client = 1; client <= MaxClients; client++) {
 		char identity[RANKME_MATCH_IDENTITY_SIZE];
@@ -959,6 +996,7 @@ void PublishRankMeMatchResult(int winningTeam, const int finalScores[RANKME_MATC
 			g_RankMePendingSettlement[client].startScore = startScore;
 			g_RankMePendingSettlement[client].finalScore = finalScore;
 			g_RankMePendingSettlement[client].won = won;
+			g_RankMePendingSettlement[client].noticeAt = noticeAt;
 			if (g_aClientSteam[client][0] != '\0')
 				QueueRankMeLoad(client);
 			else
@@ -971,13 +1009,13 @@ void PublishRankMeMatchResult(int winningTeam, const int finalScores[RANKME_MATC
 		g_aStats[client].SCORE = finalScore;
 		g_aStats[client].MATCH_WIN = wins[index];
 		g_aStats[client].MATCH_LOSE = losses[index];
-		ApplyRankMeSessionSettlement(client, startScore, finalScore, won);
+		ApplyRankMeSessionSettlement(client, startScore, finalScore, won, noticeAt);
 		NotifyRankMePlayerLoaded(client);
 	}
 	BuildRankCache();
 }
 
-bool CommitRankMeMatchResult(int winningTeam, int roundMargin)
+bool CommitRankMeMatchResult(int winningTeam, int roundMargin, float noticeAt)
 {
 	if (g_hStatsDb == INVALID_HANDLE) {
 		LogError("[RankMe] Cannot settle the match: database is unavailable");
@@ -1000,6 +1038,6 @@ bool CommitRankMeMatchResult(int winningTeam, int roundMargin)
 	if (!WriteRankMeMatchTransaction(winningTeam, finalScores, wins, losses))
 		return false;
 
-	PublishRankMeMatchResult(winningTeam, finalScores, wins, losses);
+	PublishRankMeMatchResult(winningTeam, finalScores, wins, losses, noticeAt);
 	return true;
 }
