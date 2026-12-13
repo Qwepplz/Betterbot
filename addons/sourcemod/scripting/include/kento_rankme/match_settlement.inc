@@ -914,7 +914,7 @@ void ShowRankMeSettlementNotice(int serial, int startScore, int finalScore)
 
 	int delta = finalScore - startScore;
 	char color[9], change[24];
-	strcopy(color, sizeof(color), delta < 0 ? "{RED}" : "{YELLOW}");
+	strcopy(color, sizeof(color), delta < 0 ? "{RED}" : "{GREEN}");
 	FormatEx(change, sizeof(change), delta < 0 ? "%s%d" : "%s+%d", color, delta);
 	RankMePrintToChat(client, "%T", "MatchSettlement", client, startScore, change, delta == 0 ? "{NORMAL}" : color, finalScore);
 }

@@ -63,26 +63,16 @@ static const char g_RankPointCvarNames[RANK_COUNT][] =
 	"ranks_matchmaking_point_ge"
 };
 
-static const char g_RankPointDefaultValues[RANK_COUNT][] =
+static const int g_RankMePointDefaultValues[RANK_COUNT] =
 {
-	"0",
-	"1300",
-	"1600",
-	"1900",
-	"2200",
-	"2500",
-	"2800",
-	"3100",
-	"3400",
-	"3700",
-	"4000",
-	"4300",
-	"4600",
-	"4900",
-	"5200",
-	"5500",
-	"5800",
-	"6300"
+	0, 1200, 1400, 1600, 1800, 2000, 2200, 2400, 2600,
+	2800, 3000, 3200, 3400, 3600, 3800, 4000, 4200, 4400
+};
+
+static const int g_LegacyRankPointDefaultValues[RANK_COUNT] =
+{
+	0, 1300, 1600, 1900, 2200, 2500, 2800, 3100, 3400,
+	3700, 4000, 4300, 4600, 4900, 5200, 5500, 5800, 6300
 };
 
 static const char g_RankPointDescriptions[RANK_COUNT][] =
@@ -161,17 +151,24 @@ public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max
 
 void CreateRankPointConVars()
 {
+	char description[128];
 	for (int i = 0; i < RANK_COUNT; i++)
 	{
-		g_CVAR_RanksPoints[i] = CreateConVar(g_RankPointCvarNames[i], g_RankPointDefaultValues[i], g_RankPointDescriptions[i], _, true, 0.0, false);
+		FormatEx(description, sizeof(description), "%s (-1 uses the default for the selected rank source)", g_RankPointDescriptions[i]);
+		g_CVAR_RanksPoints[i] = CreateConVar(g_RankPointCvarNames[i], "-1", description, _, true, -1.0, false);
 	}
 }
 
 void LoadRankPointValues()
 {
+	g_RankPoints_Type = g_CVAR_RankPoints_Type.IntValue;
 	for (int i = 0; i < RANK_COUNT; i++)
 	{
-		RankPoints[i] = g_CVAR_RanksPoints[i].IntValue;
+		int points = g_CVAR_RanksPoints[i].IntValue;
+		if (points < 0)
+			points = g_RankPoints_Type == 0 ? g_RankMePointDefaultValues[i] : g_LegacyRankPointDefaultValues[i];
+
+		RankPoints[i] = points;
 	}
 }
 
@@ -180,7 +177,6 @@ void LoadRankSettings()
 	char flagBuffer[10];
 	
 	g_CVAR_RankPoints_Prefix.GetString(g_RankPoints_Prefix, sizeof(g_RankPoints_Prefix));
-	g_RankPoints_Type = g_CVAR_RankPoints_Type.IntValue;
 	g_CVAR_RankPoints_Flag.GetString(flagBuffer, sizeof(flagBuffer));
 	
 	if (StrEqual(flagBuffer, "0") || strlen(flagBuffer) < 1)
@@ -200,7 +196,7 @@ int GetPlayerManagerEntity()
 
 int GetRankFromPoints(int points)
 {
-	if (points < RankPoints[0])
+	if (g_RankPoints_Type != 0 && points < RankPoints[0])
 		return 0;
 	
 	for (int i = 1; i < RANK_COUNT; i++)
@@ -282,7 +278,10 @@ public void OnMapStart()
 	SDKHook(GetPlayerManagerEntity(), SDKHook_ThinkPost, Hook_OnThinkPost);
 }
 
-
+public void OnConfigsExecuted()
+{
+	LoadRankPointValues();
+}
 
 public Action RankMe_OnPlayerLoaded(int client)
 {
@@ -437,11 +436,14 @@ public Action Menu_Points(int client, int args)
 	
 	BB_FormatClient(client, buffer, sizeof(buffer), "%T", "Rank Menu Title", client);
 	menu.SetTitle("%s", buffer);
-	BB_FormatClient(client, rankName, sizeof(rankName), "%T", g_RankPhraseKeys[0], client);
-	BB_FormatClient(client, buffer, sizeof(buffer), "%T", "Less Than X Points", client, rankName, RankPoints[0] - 1);
-	menu.AddItem("0", buffer);
-	
-	for (int i = 1; i < RANK_COUNT; i++)
+	int firstRank = g_RankPoints_Type == 0 ? 1 : 0;
+	int firstUpperBound = RankPoints[firstRank] - (firstRank == 0 ? 1 : 0);
+	IntToString(firstRank, indexText, sizeof(indexText));
+	BB_FormatClient(client, rankName, sizeof(rankName), "%T", g_RankPhraseKeys[firstRank], client);
+	BB_FormatClient(client, buffer, sizeof(buffer), "%T", "Less Than X Points", client, rankName, firstUpperBound);
+	menu.AddItem(indexText, buffer);
+
+	for (int i = firstRank + 1; i < RANK_COUNT; i++)
 	{
 		IntToString(i, indexText, sizeof(indexText));
 		BB_FormatClient(client, rankName, sizeof(rankName), "%T", g_RankPhraseKeys[i], client);

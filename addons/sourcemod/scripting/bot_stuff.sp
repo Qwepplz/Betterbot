@@ -21,8 +21,8 @@
 #define TEAMMATE_COLOR_COUNT 5
 #define PROFILE_RANK_MIN 1
 #define PROFILE_RANK_MAX 40
-#define PROFILE_RANK_FIRST_MAX_POINTS 1000
-#define PROFILE_RANK_DEFAULT_MAX_POINTS 6300
+#define PROFILE_RANK_BASE_POINTS 1000
+#define PROFILE_RANK_DEFAULT_MAX_POINTS 4400
 #define BOMB_GUARD_CLEAR_RADIUS 500.0
 #define RETAKE_SAVE_MONEY_THRESHOLD 3000
 #define RETAKE_SAVE_MIN_BOMB_DISTANCE 1200.0
@@ -2152,7 +2152,7 @@ void SetProfileRank(int iClient, int iRank)
 int GetProfileRankMaxPoints()
 {
 	ConVar hMaxRankPoints = FindConVar("ranks_matchmaking_point_ge");
-	if (hMaxRankPoints == null || hMaxRankPoints.IntValue <= PROFILE_RANK_FIRST_MAX_POINTS)
+	if (hMaxRankPoints == null || hMaxRankPoints.IntValue <= PROFILE_RANK_BASE_POINTS)
 		return PROFILE_RANK_DEFAULT_MAX_POINTS;
 
 	return hMaxRankPoints.IntValue;
@@ -2160,14 +2160,31 @@ int GetProfileRankMaxPoints()
 
 int GetProfileRankFromRankMePoints(int iPoints)
 {
-	if (iPoints <= PROFILE_RANK_FIRST_MAX_POINTS)
+	if (iPoints <= PROFILE_RANK_BASE_POINTS)
 		return PROFILE_RANK_MIN;
 
 	int iMaxPoints = GetProfileRankMaxPoints();
 	if (iPoints >= iMaxPoints)
 		return PROFILE_RANK_MAX;
 
-	return 2 + ((iPoints - PROFILE_RANK_FIRST_MAX_POINTS - 1) * (PROFILE_RANK_MAX - 2)) / (iMaxPoints - PROFILE_RANK_FIRST_MAX_POINTS - 1);
+	int iSteps = PROFILE_RANK_MAX - PROFILE_RANK_MIN;
+	int iRange = iMaxPoints - PROFILE_RANK_BASE_POINTS;
+	int iOffset = iPoints - PROFILE_RANK_BASE_POINTS;
+	int iStepWidth = iRange / iSteps;
+	int iRemainder = iRange % iSteps;
+	int iLowerStep = 0;
+	int iUpperStep = iSteps;
+	while (iUpperStep - iLowerStep > 1)
+	{
+		int iStep = (iLowerStep + iUpperStep) / 2;
+		int iThreshold = iStep * iStepWidth + (iStep * iRemainder + iSteps - 1) / iSteps;
+		if (iOffset < iThreshold)
+			iUpperStep = iStep;
+		else
+			iLowerStep = iStep;
+	}
+
+	return PROFILE_RANK_MIN + iLowerStep;
 }
 
 void RefreshProfileRankFromRankMe(int iClient)
