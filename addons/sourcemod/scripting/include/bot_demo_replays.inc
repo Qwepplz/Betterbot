@@ -1512,7 +1512,7 @@ bool DR_GrenadePhaseAllowed(int client, bool continuing = false, bool checkRetak
     if (!continuing && checkRetakeBudget && g_bBombPlanted && GetClientTeam(client) == CS_TEAM_CT
         && GetRetakeReplayBudget(client) != BotNav_Reachable)
         return false;
-    if (!continuing && GetEntProp(client, Prop_Send, "m_bIsScoped"))
+    if (!continuing && (IsTApproachMember(client) || GetEntProp(client, Prop_Send, "m_bIsScoped")))
         return false;
     if (BotMimic_IsPlayerMimicing(client) && (!continuing || !DR_MatchesGrenadePlayback(client)))
         return false;
