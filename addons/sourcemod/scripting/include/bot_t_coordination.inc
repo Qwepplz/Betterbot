@@ -11,8 +11,7 @@ enum TGuardRole
     TGuard_Outer,
     TGuard_Return,
     TGuard_Escape,
-    TGuard_Contest,
-    TGuard_Stalled
+    TGuard_Contest
 }
 
 enum struct TCoordClient
@@ -27,11 +26,7 @@ enum struct TCoordClient
     float approachSpot[3];
     bool returning;
     bool wasReturning;
-    float lastGuardAt;
-    CNavArea lastGuardArea;
     bool escapeAllowed;
-    bool recalling;
-    bool guardReplacement;
     bool contesting;
     CNavArea escapeStartArea;
     bool guardAnchored;
@@ -47,27 +42,22 @@ enum struct TCoordClient
     TGuardRole guardBand;
     float guardNearRetryAt;
     bool guardStalled;
-    int guardMoveAttempts;
-    float guardMoveStarted;
-    float guardMoveOrigin[3];
-    float guardMoveNavDistance;
     BotNavStatus objectiveStatus;
     float objectiveDistance;
+    float objectiveSampleAt;
 }
 
 ConVar g_cvTCoordDebug;
 TCoordClient g_TCoord[MAXPLAYERS + 1];
 bool g_TCoordPaused;
 bool g_TCoordResolved;
+float g_TEscapeDefuseEnd;
+int g_TEscapeDefuserSerial;
 int g_TCoordGeneration;
 
 #define T_COORD_NEAR 350.0
 #define T_COORD_MIDDLE 650.0
 #define T_COORD_OUTER 850.0
-#define T_GUARD_REFRESH_GRACE 0.35
-#define T_GUARD_STALL_ATTEMPTS 6
-#define T_GUARD_STALL_TIME 3.0
-#define T_GUARD_PROGRESS_DISTANCE 24.0
 
 int g_TSiteRefs[16];
 int g_TSiteCount;
@@ -109,6 +99,8 @@ void ResetTCoordination(int client)
             g_TGuardFirePoints.Clear();
         g_TCoordGeneration++;
         g_TCoordPaused = false;
+        g_TEscapeDefuseEnd = 0.0;
+        g_TEscapeDefuserSerial = 0;
         return;
     }
 
@@ -151,9 +143,6 @@ void InvalidateTCoordinationRoutes()
         g_TCoord[client].guardAnchored = false;
         g_TCoord[client].guardCandidate = 0;
         g_TCoord[client].rejectedSites = 0;
-        g_TCoord[client].lastGuardAt = 0.0;
-        if (!g_TCoord[client].guardStalled)
-            g_TCoord[client].guardMoveAttempts = 0;
         if (g_TCoord[client].guardRole != TGuard_None)
         {
             g_TCoord[client].escapeAllowed = false;
@@ -167,7 +156,12 @@ bool UpdateTCoordinationPause()
 {
     bool paused = DR_Paused();
     if (g_TCoordPaused && !paused)
-        InvalidateTCoordinationRoutes();
+    {
+        if (!g_bBombPlanted)
+            InvalidateTCoordinationRoutes();
+        for (int client = 1; client <= MaxClients; client++)
+            g_C4Move[client].sampled = false;
+    }
     g_TCoordPaused = paused;
     return paused;
 }
@@ -220,7 +214,7 @@ void SampleTCoordination(int bomb, float now, float timeLeft, int defuser)
             g_TCoord[client].guardBand, g_TCoord[client].returning, now, timeLeft, defuseEnd, g_iAliveCountT, g_iAliveCountCT,
             g_TCoord[client].guardTarget[0], g_TCoord[client].guardTarget[1], g_TCoord[client].guardTarget[2],
             g_BombEscape[client].travelDistance, CountTGuardPresent(), blocked, g_TCoord[client].guardAnchored,
-            area, g_TCoord[client].guardAnchorArea, g_TCoord[client].contesting, g_TCoord[client].recalling,
+            area, g_TCoord[client].guardAnchorArea, g_TCoord[client].contesting, 0,
             g_bBombMoveTargetValid[client] ? g_fNextBombMoveAt[client] : 0.0,
             g_fBombMoveTarget[client][0], g_fBombMoveTarget[client][1], g_fBombMoveTarget[client][2]);
     }
@@ -801,6 +795,7 @@ bool PumpTGuardPath(BotNavWork work, bool &reachable)
     }
 
     reachable = GetNavTravelDistance(work.origin, work.destination, work.startArea, work.goalArea, work.distance);
+    work.stationDistance = work.distance;
     work.distance = work.guardDistance;
     return true;
 }
@@ -814,7 +809,7 @@ bool TGuardSpotOccupied(int client, const float spot[3])
         if (member == client || !TCoordIdentityMatches(member, g_iPlantedBombRef))
             continue;
 
-        if (!g_TCoord[member].escapeAllowed && g_TCoord[member].guardAnchored
+        if (!TReleasedFromGuard(member) && g_TCoord[member].guardAnchored
             && GetVectorDistance(g_TCoord[member].guardTarget, spot, true) < 80.0 * 80.0)
             return true;
         float occupied[3];
@@ -857,18 +852,17 @@ int ChooseTGuardCandidate(int client, const float origin[3])
     return best;
 }
 
-void UpdateTGuardAnchor(int client, TGuardRole band, bool fillNear)
+void UpdateTGuardAnchor(int client, TGuardRole band)
 {
     float origin[3], result[3], distance;
     GetClientAbsOrigin(client, origin);
     CNavArea start = BotNavEndpointArea(origin, BotNav_TGuardSpot, true);
-    TGuardRole limit = g_TCoord[client].returning || g_TCoord[client].recalling ? TGuard_Middle : TGuard_Outer;
+    TGuardRole limit = g_TCoord[client].returning ? TGuard_Middle : TGuard_Outer;
 
     int rejected;
     if (g_TCoord[client].guardAnchored)
     {
-        if ((!fillNear || g_TCoord[client].guardAnchorBand == TGuard_Near)
-            && g_TCoord[client].guardAnchorBand <= limit && !TGuardFireNear(g_TCoord[client].guardTarget))
+        if (g_TCoord[client].guardAnchorBand <= limit && !TGuardFireNear(g_TCoord[client].guardTarget))
         {
             if (start == INVALID_NAV_AREA || start == g_TCoord[client].guardAnchorArea)
                 return;
@@ -967,8 +961,8 @@ void SelectTNearGuards(int slots, bool nearGuard[MAXPLAYERS + 1])
     float now = GetGameTime();
     for (int client = 1; client <= MaxClients; client++)
     {
-        if (!TCoordIdentityMatches(client, g_iPlantedBombRef) || g_TCoord[client].escapeAllowed || g_TCoord[client].guardStalled
-            || g_TCoord[client].returning || g_TCoord[client].recalling || g_TCoord[client].contesting
+        if (!TCoordIdentityMatches(client, g_iPlantedBombRef) || TReleasedFromGuard(client) || g_TCoord[client].guardStalled
+            || g_TCoord[client].returning || g_TCoord[client].contesting
             || g_TCoord[client].objectiveStatus == BotNav_Unreachable
             || (!g_TCoord[client].guardAnchored && now < g_TCoord[client].guardNearRetryAt))
             continue;
@@ -987,8 +981,8 @@ void SelectTNearGuards(int slots, bool nearGuard[MAXPLAYERS + 1])
         int best;
         for (int client = 1; client <= MaxClients; client++)
         {
-            if (nearGuard[client] || !TCoordIdentityMatches(client, g_iPlantedBombRef) || g_TCoord[client].escapeAllowed
-                || g_TCoord[client].returning || g_TCoord[client].recalling || g_TCoord[client].contesting
+            if (nearGuard[client] || !TCoordIdentityMatches(client, g_iPlantedBombRef) || TReleasedFromGuard(client)
+                || g_TCoord[client].returning || g_TCoord[client].contesting
                 || g_TCoord[client].objectiveStatus != BotNav_Reachable || now < g_TCoord[client].guardNearRetryAt || !TGuardCanSupport(client))
                 continue;
             if (!best || TGuardRanksBefore(client, best))
@@ -1019,11 +1013,18 @@ void PlanTPostPlant(int bomb, float now, float timeLeft, int defuser)
         float distance;
         BotNavStatus status = ReadTObjectiveDistance(client, g_iPlantedBombRef, g_fBombPos, distance);
         g_TCoord[client].objectiveStatus = status;
-        g_TCoord[client].objectiveDistance = distance;
         g_TCoord[client].wasReturning = g_TCoord[client].returning;
         if (status == BotNav_Reachable)
+        {
+            g_TCoord[client].objectiveDistance = distance;
+            g_TCoord[client].objectiveSampleAt = now;
             g_TCoord[client].returning = distance > (g_TCoord[client].returning ? T_COORD_MIDDLE : T_COORD_OUTER);
-        UpdateTGuardProgress(client, now);
+        }
+        else if (status != BotNav_Pending || !g_TCoord[client].contesting)
+        {
+            g_TCoord[client].objectiveDistance = -1.0;
+            g_TCoord[client].objectiveSampleAt = 0.0;
+        }
     }
 
     int keepers = PlanTEscape(bomb, now, timeLeft, defuser, alive);
@@ -1036,7 +1037,7 @@ void PlanTPostPlant(int bomb, float now, float timeLeft, int defuser)
         int best;
         for (int client = 1; client <= MaxClients; client++)
         {
-            if (ranked[client] || !TCoordIdentityMatches(client, g_iPlantedBombRef) || g_TCoord[client].escapeAllowed)
+            if (ranked[client] || !TCoordIdentityMatches(client, g_iPlantedBombRef) || TReleasedFromGuard(client))
                 continue;
             if (!best || TGuardRanksBefore(client, best))
                 best = client;
@@ -1050,13 +1051,7 @@ void PlanTPostPlant(int bomb, float now, float timeLeft, int defuser)
             g_TCoord[best].guardRole = TGuard_Contest;
             continue;
         }
-        if (g_TCoord[best].guardStalled)
-        {
-            g_TCoord[best].guardRole = g_TCoord[best].recalling ? TGuard_Return : TGuard_Stalled;
-            continue;
-        }
-
-        if (g_TCoord[best].returning || g_TCoord[best].recalling)
+        if (g_TCoord[best].returning)
         {
             if (g_TCoord[best].guardBand != TGuard_None)
                 CancelBotNavWork(best, BotNav_TGuardSpot);
@@ -1079,7 +1074,7 @@ void PlanTPostPlant(int bomb, float now, float timeLeft, int defuser)
             if (current < band)
                 band = current;
         }
-        UpdateTGuardAnchor(best, band, nearGuard[best]);
+        UpdateTGuardAnchor(best, band);
         if (g_TCoord[best].guardAnchored)
             band = g_TCoord[best].guardAnchorBand;
         g_TCoord[best].guardRole = band;
@@ -1104,136 +1099,103 @@ bool ReadTGuardTarget(int client, float target[3])
 {
     if (!g_bBombPlanted || g_iPlantedBombRef == 0 || EntRefToEntIndex(g_iPlantedBombRef) <= MaxClients
         || !TCoordIdentityMatches(client, g_iPlantedBombRef)
-        || g_TCoord[client].guardRole == TGuard_None || g_TCoord[client].escapeAllowed
-        || (g_TCoord[client].guardStalled && !g_TCoord[client].contesting && !g_TCoord[client].recalling)
+        || g_TCoord[client].guardRole == TGuard_None || TReleasedFromGuard(client)
         || !TCoordRoundReady() || IsForceSaveEnabled())
         return false;
 
-    if (g_TCoord[client].guardAnchored && !g_TCoord[client].returning && !g_TCoord[client].contesting
-        && !g_TCoord[client].recalling)
+    if (g_TCoord[client].guardAnchored && !g_TCoord[client].returning && !g_TCoord[client].contesting)
     {
-        float origin[3];
-        GetClientAbsOrigin(client, origin);
-        if (BotNavEndpointArea(origin, BotNav_TGuardSpot, true) == g_TCoord[client].guardAnchorArea)
-        {
-            Array_Copy(g_TCoord[client].guardTarget, target, 3);
-            return true;
-        }
-        return false;
+        if (TGuardFireNear(g_TCoord[client].guardTarget))
+            return false;
+        Array_Copy(g_TCoord[client].guardTarget, target, 3);
+        return true;
     }
-    if (g_TCoord[client].objectiveStatus != BotNav_Reachable || TGuardFireNear(g_fBombPos))
+    bool contestRefreshing = g_TCoord[client].contesting && g_TCoord[client].objectiveStatus == BotNav_Pending;
+    if ((!contestRefreshing && g_TCoord[client].objectiveStatus != BotNav_Reachable) || TGuardFireNear(g_fBombPos))
         return false;
 
-    if (g_TCoord[client].returning && !g_TCoord[client].contesting && !g_TCoord[client].recalling)
+    if (g_TCoord[client].returning && !g_TCoord[client].contesting)
         Array_Copy(g_TCoord[client].returnStep, target, 3);
     else
         Array_Copy(g_fBombPos, target, 3);
     return true;
 }
 
-bool ReadTGuardMove(int client, float target[3])
-{
-    if (!CanPlanBombMovement(client) || !ReadTGuardTarget(client, target))
-        return false;
-
-    float origin[3];
-    GetClientAbsOrigin(client, origin);
-    return g_TCoord[client].returning || GetVectorDistance(origin, target, true) > 48.0 * 48.0;
-}
-
-bool TGuardMoveMadeProgress(int client, const float origin[3])
-{
-    float previous = g_TCoord[client].guardMoveNavDistance;
-    if (previous > 0.0)
-        return g_TCoord[client].objectiveStatus == BotNav_Reachable
-            && (!g_TCoord[client].returning
-                || previous - g_TCoord[client].objectiveDistance >= T_GUARD_PROGRESS_DISTANCE);
-
-    return GetVectorDistance(origin, g_TCoord[client].guardMoveOrigin, true)
-        >= T_GUARD_PROGRESS_DISTANCE * T_GUARD_PROGRESS_DISTANCE;
-}
-
-void RememberTGuardCommand(int client, const float target[3])
-{
-    if (g_TCoord[client].guardStalled)
-        return;
-
-    float origin[3];
-    GetClientAbsOrigin(client, origin);
-    bool returning = g_TCoord[client].returning;
-    if (!returning && GetVectorDistance(origin, target, true) <= 48.0 * 48.0)
-        return;
-
-    if (g_TCoord[client].guardMoveAttempts == 0
-        || returning != (g_TCoord[client].guardMoveNavDistance > 0.0) || TGuardMoveMadeProgress(client, origin))
-    {
-        Array_Copy(origin, g_TCoord[client].guardMoveOrigin, 3);
-        g_TCoord[client].guardMoveNavDistance = returning ? g_TCoord[client].objectiveDistance : 0.0;
-        g_TCoord[client].guardMoveStarted = GetGameTime();
-        g_TCoord[client].guardMoveAttempts = 0;
-    }
-    g_TCoord[client].guardMoveAttempts++;
-}
-
-void UpdateTGuardProgress(int client, float now)
-{
-    if (g_TCoord[client].guardMoveAttempts == 0)
-        return;
-
-    float origin[3];
-    GetClientAbsOrigin(client, origin);
-    if (TGuardMoveMadeProgress(client, origin))
-    {
-        g_TCoord[client].guardMoveAttempts = 0;
-        g_TCoord[client].guardStalled = false;
-        return;
-    }
-    if (g_TCoord[client].guardStalled)
-        return;
-    if (g_TCoord[client].escapeAllowed || !g_bBombMoveTargetValid[client]
-        || (!g_TCoord[client].returning && GetVectorDistance(origin, g_fBombMoveTarget[client], true) <= 48.0 * 48.0))
-    {
-        g_TCoord[client].guardMoveAttempts = 0;
-        return;
-    }
-
-    float target[3];
-    if (g_TCoord[client].guardMoveAttempts < T_GUARD_STALL_ATTEMPTS
-        || now - g_TCoord[client].guardMoveStarted < T_GUARD_STALL_TIME || !ReadTGuardMove(client, target))
-        return;
-
-    g_TCoord[client].guardStalled = true;
-    if (g_TCoord[client].returning)
-        g_TCoord[client].guardMoveNavDistance = g_TCoord[client].objectiveDistance;
-    g_TCoord[client].guardAnchored = false;
-    g_TCoord[client].guardCandidate = 0;
-    g_TCoord[client].guardBand = TGuard_None;
-    CancelBotNavWork(client, BotNav_TGuardSpot);
-    TraceTCoordMove(client, "guard_stall", "no_progress", target);
-}
-
 void ApplyTGuardMove(int client)
 {
-    float target[3];
-    if (!ReadTGuardMove(client, target) || !ThrottleBombMove(client, target))
+    if (!TCoordIdentityMatches(client, g_iPlantedBombRef) || IsForceSaveEnabled())
+    {
+        ClearC4Move(client);
+        return;
+    }
+    if (TReleasedFromGuard(client))
         return;
 
-    RememberTGuardCommand(client, target);
-    g_TCoord[client].issuingMove = true;
-    BotMoveTo(client, target, FASTEST_ROUTE);
-    g_TCoord[client].issuingMove = false;
-    TraceTCoordMove(client, "guard_move", g_TCoord[client].contesting ? "contest" : "guard", target);
+    float target[3];
+    if (!ReadTGuardTarget(client, target))
+    {
+        if (g_C4Move[client].kind == C4_Return && g_TCoord[client].objectiveStatus == BotNav_Pending)
+            UpdateC4Move(client, C4_Return, g_iPlantedBombRef, g_fBombPos, g_TCoord[client].returnStep,
+                BotNav_Pending, -1.0, GetGameTime());
+        else if (g_C4Move[client].kind != C4_None)
+            ClearC4Move(client);
+        return;
+    }
+
+    C4MoveKind kind = C4_TGuard;
+    BotNavStatus status = BotNav_Reachable;
+    float remaining = -1.0, goal[3];
+    Array_Copy(target, goal, 3);
+    if (g_TCoord[client].contesting || g_TCoord[client].returning)
+    {
+        kind = g_TCoord[client].contesting ? C4_Contest : C4_Return;
+        status = g_TCoord[client].objectiveStatus;
+        remaining = g_TCoord[client].objectiveDistance;
+        Array_Copy(g_fBombPos, goal, 3);
+    }
+    else if (!g_TCoord[client].guardAnchored)
+    {
+        ClearC4Move(client);
+        return;
+    }
+    else
+    {
+        float origin[3], result[3], guardDistance;
+        GetClientAbsOrigin(client, origin);
+        if (ReadBotNavWork(client, BotNav_TGuardSpot, g_iPlantedBombRef, origin, goal, result, guardDistance, status)
+            && status == BotNav_Reachable)
+            remaining = g_BotNavWork[client][BotNav_TGuardSpot].stationDistance;
+        else if (BotNavEndpointArea(origin, BotNav_TGuardSpot, true) != g_TCoord[client].guardAnchorArea)
+            status = BotNav_Pending;
+    }
+
+    bool stalled = g_TCoord[client].guardStalled;
+    if (UpdateC4Move(client, kind, g_iPlantedBombRef, goal, target, status, remaining, GetGameTime()))
+        TraceTCoordMove(client, "guard_move", kind == C4_Contest ? "contest" : "guard", g_C4Move[client].step);
+    g_TCoord[client].guardStalled = g_C4Move[client].stalled;
+    if (!stalled && g_TCoord[client].guardStalled)
+    {
+        TraceTCoordMove(client, "guard_stall", "no_progress", target);
+        if (kind == C4_TGuard)
+        {
+            int candidate = g_TCoord[client].guardCandidate;
+            if (candidate != 0)
+                g_TCoord[client].rejectedSites |= 1 << (candidate - 1);
+            g_TCoord[client].guardAnchored = false;
+            g_TCoord[client].guardCandidate = 0;
+            CancelBotNavWork(client, BotNav_TGuardSpot);
+        }
+    }
 }
 
 MRESReturn OverrideTGuardDeparture(int client, DHookParam params)
 {
-    if (GetClientTeam(client) != CS_TEAM_T || (!g_bBombPlanted && !g_TApproach.planting)
+    if (GetClientTeam(client) != CS_TEAM_T || g_bBombPlanted || !g_TApproach.planting
         || g_TCoord[client].issuingMove || params.IsNull(1) || !CanPlanBombMovement(client))
         return MRES_Ignored;
 
     float station[3];
-    bool cover = !g_bBombPlanted;
-    if (cover ? !ReadTApproachCover(client, station) : !ReadTGuardTarget(client, station))
+    if (!ReadTApproachCover(client, station))
         return MRES_Ignored;
 
     float requested[3];
@@ -1249,16 +1211,8 @@ MRESReturn OverrideTGuardDeparture(int client, DHookParam params)
         return MRES_Supercede;
 
     params.SetVector(1, station);
-    if (cover)
-    {
-        g_TCoord[client].approachMoved = true;
-        TraceTCoordMove(client, "approach_move", "cover_redirect", station);
-    }
-    else
-    {
-        RememberTGuardCommand(client, station);
-        TraceTCoordMove(client, "redirect", "native_departure", station);
-    }
+    g_TCoord[client].approachMoved = true;
+    TraceTCoordMove(client, "approach_move", "cover_redirect", station);
     return MRES_ChangedHandled;
 }
 
@@ -1291,9 +1245,14 @@ int CountTCoordLiveTeam(int team)
     return count;
 }
 
+bool TReleasedFromGuard(int client)
+{
+    return g_TCoord[client].escapeAllowed || (g_BombEscape[client].unreachable && !g_TCoord[client].contesting);
+}
+
 bool TGuardPresent(int client)
 {
-    return TCoordIdentityMatches(client, g_iPlantedBombRef) && !g_TCoord[client].escapeAllowed
+    return TCoordIdentityMatches(client, g_iPlantedBombRef) && !TReleasedFromGuard(client)
         && g_TCoord[client].objectiveStatus == BotNav_Reachable && !g_TCoord[client].returning
         && g_TCoord[client].objectiveDistance <= T_COORD_OUTER && TGuardCanSupport(client);
 }
@@ -1307,40 +1266,25 @@ int CountTGuardPresent()
     return present;
 }
 
-int MinimumTGuards()
-{
-    int count;
-    for (int client = 1; client <= MaxClients; client++)
-        if (DR_IsClient(client) && GetClientTeam(client) == CS_TEAM_T)
-            count++;
-    return count < 2 ? count : 2;
-}
-
 bool CanTEscape(int client, int bomb)
 {
-    if (bomb <= MaxClients || EntRefToEntIndex(g_iPlantedBombRef) != bomb || !g_bBombPlanted
-        || !TCoordIdentityMatches(client, g_iPlantedBombRef) || !TCoordRoundReady() || IsForceSaveEnabled()
-        || !g_TCoord[client].escapeAllowed || !g_BombEscape[client].reachable)
-        return false;
+	if (bomb <= MaxClients || EntRefToEntIndex(g_iPlantedBombRef) != bomb || !g_bBombPlanted
+		|| !TCoordIdentityMatches(client, g_iPlantedBombRef) || !TCoordRoundReady() || IsForceSaveEnabled()
+		|| !g_TCoord[client].escapeAllowed || g_TCoord[client].contesting)
+		return false;
 
-    float now = GetGameTime();
-    float timeLeft = GetEntPropFloat(bomb, Prop_Send, "m_flC4Blow") - now;
-    if (timeLeft <= 0.0)
-        return false;
-    if (g_BombEscape[client].active)
-        return true;
+	float now = GetGameTime();
+	if (GetEntPropFloat(bomb, Prop_Send, "m_flC4Blow") <= now)
+		return false;
 
-    float origin[3];
-    GetClientAbsOrigin(client, origin);
-    if (BotNavEndpointArea(origin, BotNav_BombEscape, true) != g_TCoord[client].escapeStartArea)
-        return false;
-    if (CountTCoordLiveTeam(CS_TEAM_CT) == 0)
-        return true;
-    if (GetActiveCTDefuser(bomb) != 0 && IsDefuseInTime(bomb))
-        return false;
-    if (timeLeft < 5.0)
-        return true;
-    return timeLeft <= 15.0 && CountTGuardPresent() >= MinimumTGuards();
+	int defuser = GetActiveCTDefuser(bomb);
+	if (!g_BombEscape[client].active && defuser != 0 && IsDefuseInTime(bomb))
+	{
+		float defuseEnd = GetEntPropFloat(bomb, Prop_Send, "m_flDefuseCountDown");
+		if (defuseEnd > now && (defuseEnd != g_TEscapeDefuseEnd || GetClientSerial(defuser) != g_TEscapeDefuserSerial))
+			return false;
+	}
+	return true;
 }
 
 void CacheTEscapeRoute(int client, BotNavStatus status, const float origin[3], float now)
@@ -1350,18 +1294,31 @@ void CacheTEscapeRoute(int client, BotNavStatus status, const float origin[3], f
 
     g_BombEscape[client].nextSearchAt = now + 1.0;
     g_BombEscape[client].reachable = status == BotNav_Reachable;
+    if (status != BotNav_Retry)
+        g_BombEscape[client].unreachable = status == BotNav_Unreachable;
+    if (g_BombEscape[client].unreachable)
+        g_BombEscape[client].travelDistance = 0.0;
     g_TCoord[client].escapeStartArea = BotNavEndpointArea(origin, BotNav_BombEscape, true);
 }
 
-void PrepareTEscapeRoute(int client, float now)
+void PrepareTEscapeRoute(int client, float now, bool requestRoute)
 {
-    if (g_BombEscape[client].active || !CanPlanBombMovement(client))
+    if (g_BombEscape[client].active || g_BombEscape[client].safe
+        || (!requestRoute && !g_BombEscape[client].reachable && !g_BombEscape[client].unreachable))
         return;
 
     float origin[3];
     GetClientAbsOrigin(client, origin);
     CNavArea start = BotNavEndpointArea(origin, BotNav_BombEscape, true);
-    if (now < g_BombEscape[client].nextSearchAt && start == g_TCoord[client].escapeStartArea)
+    bool sameStart = start == g_TCoord[client].escapeStartArea;
+    if (!sameStart)
+    {
+        g_BombEscape[client].reachable = false;
+        g_BombEscape[client].travelDistance = 0.0;
+        if (GetTask(client) != ESCAPE_FROM_BOMB)
+            g_BombEscape[client].unreachable = false;
+    }
+    if (!requestRoute || C4MovementInterrupted(client) || (sameStart && now < g_BombEscape[client].nextSearchAt))
         return;
     g_BombEscape[client].reachable = false;
     BotNavStatus status = RequestBotNavWork(client, BotNav_BombEscape, g_iPlantedBombRef, origin, g_fBombPos,
@@ -1369,34 +1326,10 @@ void PrepareTEscapeRoute(int client, float now)
     CacheTEscapeRoute(client, status, origin, now);
 }
 
-float TContestDeadline(int bomb, int defuser, bool viable, float now)
-{
-    float deadline = GetEntPropFloat(bomb, Prop_Send, "m_flC4Blow");
-    if (defuser && viable)
-        return GetEntPropFloat(bomb, Prop_Send, "m_flDefuseCountDown");
-
-    for (int client = 1; client <= MaxClients; client++)
-    {
-        if (!IsValidClient(client) || !IsPlayerAlive(client) || GetClientTeam(client) != CS_TEAM_CT)
-            continue;
-        float earliest = now + GetDefuseDuration(client);
-        if (earliest < deadline)
-            deadline = earliest;
-    }
-    return deadline;
-}
-
 bool TCanReachContest(int client, float remaining)
 {
     return g_TCoord[client].objectiveStatus == BotNav_Reachable
         && g_TCoord[client].objectiveDistance / 210.0 < remaining && CanPlanBombMovement(client);
-}
-
-bool TContestRanksBefore(int client, int other)
-{
-    if (g_TCoord[client].guardStalled != g_TCoord[other].guardStalled)
-        return !g_TCoord[client].guardStalled;
-    return TGuardRanksBefore(client, other);
 }
 
 void ClearTEscapeRoute(int client)
@@ -1406,12 +1339,11 @@ void ClearTEscapeRoute(int client)
     g_BombEscape[client] = cleared;
 }
 
-void RecallTEscape(int client, bool contesting)
+void RecallTEscape(int client)
 {
     ClearTEscapeRoute(client);
     g_TCoord[client].escapeAllowed = false;
-    g_TCoord[client].recalling = true;
-    g_TCoord[client].contesting = contesting;
+    ClearC4Move(client);
     ResetClientBombMove(client);
 }
 
@@ -1428,151 +1360,161 @@ void TraceTEscapeChange(int client, const char[] event, const char[] reason, flo
         guardCount, reason);
 }
 
-CNavArea TGuardObjectiveArea(int client)
+float ShortestCTDefuseDuration()
 {
-    float origin[3];
-    GetClientAbsOrigin(client, origin);
-    if (GetVectorDistance(origin, g_fBombPos, true) > T_COORD_MIDDLE * T_COORD_MIDDLE)
-        return INVALID_NAV_AREA;
-    return BotNavEndpointArea(origin, BotNav_TObjective, true);
+	float shortest;
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		if (!IsValidClient(client) || !IsPlayerAlive(client) || GetClientTeam(client) != CS_TEAM_CT)
+			continue;
+		float duration = GetDefuseDuration(client);
+		if (shortest == 0.0 || duration < shortest)
+			shortest = duration;
+	}
+	return shortest;
 }
 
-bool TGuardAreaStillValid(int client)
+bool CTCanStillDefuse(int bomb, float now)
 {
-    return g_TCoord[client].lastGuardAt > 0.0 && g_TCoord[client].lastGuardArea != INVALID_NAV_AREA
-        && TGuardObjectiveArea(client) == g_TCoord[client].lastGuardArea;
+	float blow = GetEntPropFloat(bomb, Prop_Send, "m_flC4Blow");
+	if (GetActiveCTDefuser(bomb) != 0 && IsDefuseInTime(bomb)
+		&& GetEntPropFloat(bomb, Prop_Send, "m_flDefuseCountDown") > now)
+		return true;
+	float shortest = ShortestCTDefuseDuration();
+	return shortest > 0.0 && now + shortest < blow;
+}
+
+float EscapeLeadTime(float distance)
+{
+	return distance / 210.0 + 2.0;
+}
+
+bool TCanKeepContest(int client, float remaining, float now)
+{
+	if (g_TCoord[client].guardStalled)
+		return false;
+	if (TCanReachContest(client, remaining))
+		return true;
+
+	return g_TCoord[client].objectiveStatus == BotNav_Pending && g_TCoord[client].objectiveDistance >= 0.0
+		&& now - g_TCoord[client].objectiveSampleAt <= 1.0
+		&& g_TCoord[client].objectiveDistance / 210.0 < remaining && CanPlanBombMovement(client);
+}
+
+int SelectTDefuseContestant(float remaining, float now, bool sameDefuse)
+{
+	int held, escaping;
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		if (!TCoordIdentityMatches(client, g_iPlantedBombRef))
+			continue;
+		if (sameDefuse && g_TCoord[client].contesting)
+		{
+			if (TCanKeepContest(client, remaining, now))
+				return client;
+			continue;
+		}
+		if (!TCanReachContest(client, remaining))
+			continue;
+		if (TReleasedFromGuard(client))
+		{
+			if (escaping == 0 || TGuardRanksBefore(client, escaping))
+				escaping = client;
+		}
+		else if (held == 0 || TGuardRanksBefore(client, held))
+			held = client;
+	}
+	return held != 0 ? held : escaping;
 }
 
 int PlanTEscape(int bomb, float now, float timeLeft, int defuser, int alive)
 {
-    int ct = CountTCoordLiveTeam(CS_TEAM_CT);
-    bool viable = defuser != 0 && IsDefuseInTime(bomb);
-    bool all = ct == 0 || (timeLeft < 5.0 && !viable);
-    int minimum = alive < 2 ? alive : 2;
-    int kept = alive, present, recallInTime, refreshingKeepers;
-    float remain = TContestDeadline(bomb, defuser, viable, now) - now;
-    bool reserved[MAXPLAYERS + 1];
-    bool adjust = !IsForceSaveEnabled();
+	int ct = CountTCoordLiveTeam(CS_TEAM_CT);
+	float deadline = defuser != 0 && IsDefuseInTime(bomb) ? GetEntPropFloat(bomb, Prop_Send, "m_flDefuseCountDown") : 0.0;
+	float remaining = deadline - now;
+	bool all = !CTCanStillDefuse(bomb, now);
+	bool adjust = !IsForceSaveEnabled();
+	int defuserSerial = remaining > 0.0 ? GetClientSerial(defuser) : 0;
+	bool sameDefuse = defuserSerial != 0 && defuserSerial == g_TEscapeDefuserSerial && deadline == g_TEscapeDefuseEnd;
+	if (adjust)
+	{
+		bool prepareRoutes = all || timeLeft <= EscapeLeadTime(6000.0);
+		for (int client = 1; client <= MaxClients; client++)
+		{
+			if (!TCoordIdentityMatches(client, g_iPlantedBombRef))
+				continue;
+			bool keepingContest = sameDefuse && g_TCoord[client].contesting && TCanKeepContest(client, remaining, now);
+			PrepareTEscapeRoute(client, now, prepareRoutes && !keepingContest);
+		}
+	}
 
-    for (int client = 1; client <= MaxClients; client++)
-    {
-        if (!TCoordIdentityMatches(client, g_iPlantedBombRef))
-            continue;
+	int contest = adjust && remaining > 0.0 ? SelectTDefuseContestant(remaining, now, sameDefuse) : 0;
+	g_TEscapeDefuseEnd = deadline;
+	g_TEscapeDefuserSerial = defuserSerial;
 
-        g_TCoord[client].contesting = false;
-        if (adjust && (all || (timeLeft <= 6000.0 / 210.0 + 2.0 && !viable)))
-            PrepareTEscapeRoute(client, now);
+	TraceTPlanInputs(bomb, now, timeLeft, defuser, alive, ct, remaining, adjust, sameDefuse);
+	int kept = alive;
+	for (int client = 1; client <= MaxClients; client++)
+	{
+		if (!TCoordIdentityMatches(client, g_iPlantedBombRef))
+			continue;
 
-        if (g_TCoord[client].escapeAllowed && !g_BombEscape[client].active)
-            g_TCoord[client].escapeAllowed = false;
-        if (g_TCoord[client].escapeAllowed)
-            kept--;
-        if (TGuardPresent(client))
-        {
-            present++;
-            g_TCoord[client].recalling = false;
-            g_TCoord[client].lastGuardAt = g_TCoord[client].objectiveDistance <= T_COORD_MIDDLE ? now : 0.0;
-            g_TCoord[client].lastGuardArea = g_TCoord[client].lastGuardAt > 0.0 ? TGuardObjectiveArea(client) : INVALID_NAV_AREA;
-        }
-        else if (!g_TCoord[client].escapeAllowed && g_TCoord[client].objectiveStatus == BotNav_Pending
-            && g_TCoord[client].lastGuardAt > 0.0 && TGuardCanSupport(client)
-            && (now - g_TCoord[client].lastGuardAt <= T_GUARD_REFRESH_GRACE || TGuardAreaStillValid(client)))
-            refreshingKeepers++;
-        else
-        {
-            if (g_TCoord[client].objectiveStatus != BotNav_Pending || !TGuardCanSupport(client))
-                g_TCoord[client].lastGuardAt = 0.0;
-            if (g_TCoord[client].recalling && (viable || !g_TCoord[client].guardStalled)
-                && TCanReachContest(client, remain))
-                recallInTime++;
-        }
-    }
+		if (client == contest)
+		{
+			if (g_TCoord[client].escapeAllowed)
+			{
+				RecallTEscape(client);
+				TraceTEscapeChange(client, "recall", "defuse", timeLeft, 0);
+			}
+			else
+				CancelBotNavWork(client, BotNav_BombEscape);
+		}
+		g_TCoord[client].contesting = client == contest;
+		if (g_TCoord[client].escapeAllowed)
+			kept--;
+		else if (adjust && !all && TReleasedFromGuard(client))
+		{
+			if (g_TCoord[client].guardRole != TGuard_Escape)
+			{
+				g_TCoord[client].guardAnchored = false;
+				g_TCoord[client].guardCandidate = 0;
+				CancelBotNavWork(client, BotNav_TGuardSpot);
+			}
+			g_TCoord[client].guardRole = TGuard_Escape;
+			if (g_C4Move[client].kind != C4_None)
+				ClearC4Move(client);
+			kept--;
+		}
+	}
+	if (!adjust)
+		return kept;
 
-    TraceTPlanInputs(bomb, now, timeLeft, defuser, alive, ct, remain, adjust);
-    if (!adjust)
-        return kept;
+	while (kept > 0)
+	{
+		int chosen;
+		for (int client = 1; client <= MaxClients; client++)
+		{
+			if (client == contest || !TCoordIdentityMatches(client, g_iPlantedBombRef) || g_TCoord[client].escapeAllowed)
+				continue;
+			if (!all && (!g_BombEscape[client].reachable
+				|| timeLeft > EscapeLeadTime(g_BombEscape[client].travelDistance)))
+				continue;
+			if (chosen == 0 || g_BombEscape[client].travelDistance > g_BombEscape[chosen].travelDistance
+				|| (g_BombEscape[client].travelDistance == g_BombEscape[chosen].travelDistance
+					&& g_TCoord[client].serial < g_TCoord[chosen].serial))
+				chosen = client;
+		}
+		if (chosen == 0)
+			break;
 
-    if (!all)
-    {
-        int contest;
-        if (viable)
-            for (int client = 1; client <= MaxClients; client++)
-                if (TCoordIdentityMatches(client, g_iPlantedBombRef) && !g_TCoord[client].escapeAllowed
-                    && TCanReachContest(client, remain) && (!contest || TContestRanksBefore(client, contest)))
-                    contest = client;
-
-        int shortage = minimum - present - recallInTime - (viable ? 0 : refreshingKeepers);
-        bool needsContest = viable && (!contest || g_TCoord[contest].guardStalled);
-        for (int replace = 0; replace < shortage || (replace == 0 && needsContest); replace++)
-        {
-            int candidate;
-            for (int client = 1; client <= MaxClients; client++)
-                if (TCoordIdentityMatches(client, g_iPlantedBombRef) && g_TCoord[client].escapeAllowed
-                    && (viable || !g_TCoord[client].guardStalled) && TCanReachContest(client, remain)
-                    && (!candidate || TContestRanksBefore(client, candidate)))
-                    candidate = client;
-            if (!candidate || (replace >= shortage && contest && g_TCoord[candidate].guardStalled))
-                break;
-            if (viable && (!contest || TContestRanksBefore(candidate, contest)))
-                contest = candidate;
-            RecallTEscape(candidate, candidate == contest);
-            if (!viable)
-                g_TCoord[candidate].guardReplacement = true;
-            TraceTEscapeChange(candidate, "recall", viable ? "defuse" : "guard_shortage", timeLeft, present);
-            kept++;
-        }
-
-        if (contest)
-            g_TCoord[contest].contesting = true;
-        if (viable || timeLeft > 15.0 || present < minimum)
-            return kept;
-
-        for (int place = 0; place < minimum; place++)
-        {
-            int preferred;
-            for (int client = 1; client <= MaxClients; client++)
-                if (!reserved[client] && TGuardPresent(client) && (!preferred
-                    || (g_TCoord[client].guardReplacement == g_TCoord[preferred].guardReplacement
-                        ? TGuardRanksBefore(client, preferred) : g_TCoord[client].guardReplacement)))
-                    preferred = client;
-            if (!preferred)
-                return kept;
-            reserved[preferred] = true;
-        }
-    }
-
-    for (int release = 0; release < alive; release++)
-    {
-        int chosen;
-        for (int client = 1; client <= MaxClients; client++)
-        {
-            if (reserved[client] || !TCoordIdentityMatches(client, g_iPlantedBombRef)
-                || g_TCoord[client].escapeAllowed || !g_BombEscape[client].reachable || !CanPlanBombMovement(client))
-                continue;
-            float departure = g_BombEscape[client].travelDistance / 210.0 + 2.0;
-            if (!all && (g_TCoord[client].recalling || g_TCoord[client].guardReplacement
-                || (timeLeft > 5.0 && timeLeft > departure)))
-                continue;
-            if (!chosen || g_BombEscape[client].travelDistance > g_BombEscape[chosen].travelDistance
-                || (g_BombEscape[client].travelDistance == g_BombEscape[chosen].travelDistance
-                    && g_TCoord[client].serial < g_TCoord[chosen].serial))
-                chosen = client;
-        }
-
-        if (!chosen)
-            break;
-
-        if (TGuardPresent(chosen))
-            present--;
-        g_TCoord[chosen].escapeAllowed = true;
-        g_TCoord[chosen].lastGuardAt = 0.0;
-        g_TCoord[chosen].recalling = false;
-        g_TCoord[chosen].guardReplacement = false;
-        g_TCoord[chosen].guardRole = TGuard_Escape;
-        kept--;
-        TraceTEscapeChange(chosen, "release", ct == 0 ? "ct_eliminated" : (all ? "last_seconds" : "timed"), timeLeft, present);
-    }
-    return kept;
+		g_TCoord[chosen].escapeAllowed = true;
+		g_TCoord[chosen].guardRole = TGuard_Escape;
+		if (g_C4Move[chosen].kind != C4_Escape)
+			ClearC4Move(chosen);
+		kept--;
+		TraceTEscapeChange(chosen, "release", ct == 0 ? "ct_eliminated" : (all ? "no_timely_defuse" : "timed"), timeLeft, 0);
+	}
+	return kept;
 }
 
 bool TGuardCanSupport(int client)
@@ -1599,6 +1541,21 @@ void TCoordBlockReason(int client, char[] result, int size)
         strcopy(result, size, "none");
 }
 
+void TraceTC4MoveInput(int client, C4MoveKind kind, const float origin[3], const float command[3], float now, bool rechecked)
+{
+    if (!g_cvTCoordDebug.BoolValue)
+        return;
+
+    char map[PLATFORM_MAX_PATH];
+    GetCurrentMap(map, sizeof(map));
+    LogMessage("BB_T_COORD event=move_input map=%s round=%d tick=%d serial=%d team=%d ref=%d gen=%d command=%s now=%.6f pos=%.2f,%.2f,%.2f goal=%.2f,%.2f,%.2f issued=%d lost=%d recheck=%d hop_gap=%.6f step_delta=%.6f throttle_valid=%d throttle_at=%.6f throttle_delta=%.6f",
+        map, g_DRRoundSerial, GetGameTickCount(), GetClientSerial(client), CS_TEAM_T, g_iPlantedBombRef, g_TCoordGeneration,
+        kind == C4_Escape ? "escape_move" : "guard_move", now, origin[0], origin[1], origin[2], command[0], command[1], command[2],
+        g_C4Move[client].issued, g_C4Move[client].lost, rechecked, GetVectorDistance(origin, g_C4Move[client].step),
+        GetVectorDistance(command, g_C4Move[client].step), g_bBombMoveTargetValid[client], g_fNextBombMoveAt[client],
+        GetVectorDistance(g_fBombMoveTarget[client], command));
+}
+
 void TraceTCoordMove(int client, const char[] event, const char[] reason, const float goal[3])
 {
     if (!g_cvTCoordDebug.BoolValue)
@@ -1615,7 +1572,7 @@ void TraceTCoordMove(int client, const char[] event, const char[] reason, const 
         g_TCoord[client].guardRole, origin[0], origin[1], origin[2], goal[0], goal[1], goal[2], blocked, reason);
 }
 
-void TraceTPlanInputs(int bomb, float now, float remaining, int defuser, int alive, int ct, float recallWindow, bool adjust)
+void TraceTPlanInputs(int bomb, float now, float remaining, int defuser, int alive, int ct, float recallWindow, bool adjust, bool sameDefuse)
 {
     if (!g_cvTCoordDebug.BoolValue)
         return;
@@ -1623,24 +1580,22 @@ void TraceTPlanInputs(int bomb, float now, float remaining, int defuser, int ali
     char map[PLATFORM_MAX_PATH];
     GetCurrentMap(map, sizeof(map));
     float defuseEnd = defuser ? GetEntPropFloat(bomb, Prop_Send, "m_flDefuseCountDown") : 0.0;
-    LogMessage("BB_T_COORD event=plan map=%s round=%d tick=%d ref=%d gen=%d now=%.6f t=%.6f blow=%.6f defuse=%.6f bots=%d alive_t=%d alive_ct=%d window=%.6f enabled=%d hold_grace=%.6f movement_trace=4 stall_support=1 contest_priority=1 return_objective=1 return_nav_step=1 bomb=%.5f,%.5f,%.5f bomb_fire=%d",
+    LogMessage("BB_T_COORD event=plan map=%s round=%d tick=%d ref=%d gen=%d now=%.6f t=%.6f blow=%.6f defuse=%.6f bots=%d alive_t=%d alive_ct=%d window=%.6f enabled=%d policy=dynamic c4_moves=2 native_handoff=1 ct_min=%.2f same_defuse=%d movement_trace=4 stall_support=1 return_objective=1 return_nav_step=1 bomb=%.5f,%.5f,%.5f bomb_fire=%d",
         map, g_DRRoundSerial, GetGameTickCount(), g_iPlantedBombRef, g_TCoordGeneration, now, remaining,
         GetEntPropFloat(bomb, Prop_Send, "m_flC4Blow"), defuseEnd, alive, g_iAliveCountT, ct, recallWindow, adjust,
-        T_GUARD_REFRESH_GRACE, g_fBombPos[0], g_fBombPos[1], g_fBombPos[2], TGuardFireNear(g_fBombPos));
+        ShortestCTDefuseDuration(), sameDefuse, g_fBombPos[0], g_fBombPos[1], g_fBombPos[2], TGuardFireNear(g_fBombPos));
     for (int client = 1; client <= MaxClients; client++)
     {
         if (!TCoordIdentityMatches(client, g_iPlantedBombRef))
             continue;
         float pos[3];
         GetClientAbsOrigin(client, pos);
-        LogMessage("BB_T_COORD event=input map=%s round=%d tick=%d serial=%d team=%d ref=%d gen=%d nav=%d dist=%.5f was_returning=%d returning=%d support=%d can_move=%d active=%d recalling=%d ready=%d route=%.5f pos=%.2f,%.2f,%.2f last_guard=%.6f same_guard_area=%d replacement=%d stalled=%d return_goal=%.5f,%.5f,%.5f",
+        LogMessage("BB_T_COORD event=input map=%s round=%d tick=%d serial=%d team=%d ref=%d gen=%d nav=%d dist=%.5f was_returning=%d returning=%d support=%d can_move=%d active=%d recalling=0 allowed=%d contesting=%d route_at=%.6f ready=%d unreachable=%d route=%.5f pos=%.2f,%.2f,%.2f stalled=%d return_goal=%.5f,%.5f,%.5f",
             map, g_DRRoundSerial, GetGameTickCount(), g_TCoord[client].serial, CS_TEAM_T, g_iPlantedBombRef, g_TCoordGeneration,
             g_TCoord[client].objectiveStatus, g_TCoord[client].objectiveDistance, g_TCoord[client].wasReturning, g_TCoord[client].returning,
-            TGuardCanSupport(client), CanPlanBombMovement(client), g_BombEscape[client].active, g_TCoord[client].recalling,
-            g_BombEscape[client].reachable, g_BombEscape[client].travelDistance, pos[0], pos[1], pos[2],
-            g_TCoord[client].lastGuardAt, g_TCoord[client].objectiveStatus == BotNav_Pending && TGuardAreaStillValid(client),
-            g_TCoord[client].guardReplacement, g_TCoord[client].guardStalled,
-            g_TCoord[client].returnStep[0], g_TCoord[client].returnStep[1], g_TCoord[client].returnStep[2]);
+            TGuardCanSupport(client), CanPlanBombMovement(client), g_BombEscape[client].active, g_TCoord[client].escapeAllowed,
+            g_TCoord[client].contesting, g_TCoord[client].objectiveSampleAt, g_BombEscape[client].reachable, g_BombEscape[client].unreachable, g_BombEscape[client].travelDistance, pos[0], pos[1], pos[2],
+            g_TCoord[client].guardStalled, g_TCoord[client].returnStep[0], g_TCoord[client].returnStep[1], g_TCoord[client].returnStep[2]);
     }
 }
 

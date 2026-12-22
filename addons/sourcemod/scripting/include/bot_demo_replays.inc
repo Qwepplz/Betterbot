@@ -268,10 +268,16 @@ bool DR_TaskRefreshThrowPending(int client)
         && effect.phase == DR_EffectSelected && effect.pendingWeaponRef != 0;
 }
 
+void DR_YieldApproachingGrenadeToC4(int client)
+{
+    if (DR_OwnsGrenade(client) && g_DRGrenade[client].stage == DR_GrenadeStageApproaching)
+        DR_StopGrenade(client, "c4_movement");
+}
+
 void DR_ProcessTaskRefresh(int client)
 {
     if (!DR_HasPendingTaskRefresh(client)) return;
-    if (!DR_IsClient(client) || g_DRTaskRefresh[client].serial != GetClientSerial(client)
+    if (!DR_IsClient(client) || C4BlocksAutoTask(client) || g_DRTaskRefresh[client].serial != GetClientSerial(client)
         || g_DRTaskRefresh[client].round != g_DRRoundSerial
         || g_DRTaskRefresh[client].epoch != g_DRControlEpoch[client]
         || !DR_FormalRound() || !g_bFreezetimeEnd || GameRules_GetProp("m_bFreezePeriod") != 0
@@ -917,7 +923,7 @@ bool DR_HandleOpening(int client, bool enemyVisible)
     }
     DRRecord record;
     g_DRCatalog.GetArray(role, record, sizeof(DRRecord));
-    if (!DR_IsClient(client) || DR_TReplayBlocked(client) || !DR_FormalRound() || g_bBombPlanted || GetClientTeam(client) != record.team)
+    if (!DR_IsClient(client) || DR_TReplayBlocked(client) || !DR_FormalRound() || g_bBombPlanted || C4BlocksAutoTask(client) || GetClientTeam(client) != record.team)
     {
         DR_ClearOpeningTeam(record.team, "opening_lifecycle");
         return false;
@@ -1220,6 +1226,7 @@ void DR_UpdateGrenadePause(bool paused)
 public void OnGameFrame()
 {
     int tick = GetGameTickCount();
+    PumpLooseGuardSight(tick);
     PumpBotNavWork(tick);
     if (!g_DRRoundActive || g_DRCatalog == null) return;
     bool paused = DR_Paused();
@@ -1502,6 +1509,8 @@ bool DR_GrenadePhaseAllowed(int client, bool continuing = false, bool checkRetak
     if (!DR_IsClient(client) || DR_TReplayBlocked(client) || !DR_FormalRound() || !g_bFreezetimeEnd || DR_Paused()
         || (DR_IsReserved(client) && !DR_OwnsGrenade(client))
         || ShouldSaveInsteadOfRetake(client))
+        return false;
+    if (C4BlocksAutoTask(client) && (!continuing || g_DRGrenade[client].stage == DR_GrenadeStageApproaching))
         return false;
     TaskType task = GetTask(client);
     if (task == PLANT_BOMB || GetEntProp(client, Prop_Send, "m_bIsDefusing"))

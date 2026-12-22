@@ -7,7 +7,8 @@ enum BotNavStatus
 {
     BotNav_Pending,
     BotNav_Reachable,
-    BotNav_Unreachable
+    BotNav_Unreachable,
+    BotNav_Retry
 }
 
 enum BotNavPurpose
@@ -21,6 +22,8 @@ enum BotNavPurpose
     BotNav_WeaponPickup,
     BotNav_TObjective,
     BotNav_TGuardSpot,
+    BotNav_C4Progress,
+    BotNav_CTLooseGuard,
     BotNavPurpose_Count
 }
 
@@ -40,6 +43,7 @@ enum struct BotNavWork
     bool consumed;
     bool guardLegChecked;
     float guardDistance;
+    float stationDistance;
     float checkedAt;
     float origin[3];
     float destination[3];
@@ -50,7 +54,6 @@ enum struct BotNavWork
 }
 
 BotNavWork g_BotNavWork[MAXPLAYERS + 1][BotNavPurpose_Count];
-BotNavStatus g_BombTravelStatus[MAXPLAYERS + 1];
 int g_BotNavRevision;
 int g_BotNavOrder;
 int g_BotNavPumpTick = -1;
@@ -90,9 +93,12 @@ bool IsBotNavResultCurrent(BotNavWork work, BotNavPurpose purpose, const float o
         if (work.consumed)
             return true;
     }
-    if (purpose == BotNav_TObjective || purpose == BotNav_TGuardSpot)
+    if (purpose == BotNav_TObjective || purpose == BotNav_TGuardSpot || purpose == BotNav_C4Progress
+        || purpose == BotNav_RetakeCover || purpose == BotNav_CTLooseGuard)
     {
-        if (purpose == BotNav_TGuardSpot && GetVectorDistance(destination, work.destination, true) > 0.01)
+        if ((purpose == BotNav_TGuardSpot || purpose == BotNav_C4Progress || purpose == BotNav_RetakeCover
+            || purpose == BotNav_CTLooseGuard)
+            && GetVectorDistance(destination, work.destination, true) > 0.01)
             return false;
         float age = GetGameTime() - work.checkedAt;
         if (age >= 1.0 || (age >= 0.25 && moved >= 200.0 * 200.0))
@@ -119,7 +125,7 @@ bool ReadBotNavWork(int client, BotNavPurpose purpose, int targetRef, const floa
     status = work.status;
     if (status == BotNav_Pending)
     {
-        if (purpose == BotNav_TGuardSpot && work.guardLegChecked
+        if (((purpose == BotNav_TGuardSpot && work.guardLegChecked) || purpose == BotNav_C4Progress)
             && GetVectorDistance(work.destination, destination, true) > 0.01)
             return false;
         Array_Copy(destination, g_BotNavWork[client][purpose].destination, 3);
@@ -128,7 +134,8 @@ bool ReadBotNavWork(int client, BotNavPurpose purpose, int targetRef, const floa
     if (!IsBotNavResultCurrent(work, purpose, origin, destination))
         return false;
 
-    if (purpose == BotNav_BombTravel || purpose == BotNav_TObjective || purpose == BotNav_TGuardSpot)
+    if (purpose == BotNav_BombTravel || purpose == BotNav_TObjective || purpose == BotNav_TGuardSpot
+        || purpose == BotNav_C4Progress || purpose == BotNav_RetakeCover || purpose == BotNav_CTLooseGuard)
         g_BotNavWork[client][purpose].consumed = true;
     else
         CancelBotNavWork(client, purpose);
@@ -239,7 +246,7 @@ void PumpBotNavWork(int tick)
         }
 
         GetClientAbsOrigin(client, work.origin);
-        if (!ResolveBotNavDestination(client, purpose, work.targetRef, work.origin, work.destination))
+        if (!ResolveBotNavDestination(client, purpose, work.targetRef, work.destination))
         {
             CancelBotNavWork(client, purpose);
             continue;
@@ -259,31 +266,49 @@ void PumpBotNavWork(int tick)
                 return;
             }
         }
+        else if (purpose == BotNav_CTLooseGuard && IsLooseGuardNeighborhoodRequest(client))
+            reachable = BuildLooseGuardNeighborhood(work.goalArea);
         else if (purpose == BotNav_BombEscape)
-            reachable = FindBombEscapeRoute(work.origin, work.destination, work.startArea, work.resultPosition, work.distance);
+            work.status = FindBombEscapeRoute(work.origin, work.destination, work.startArea, work.resultPosition, work.distance);
         else if (purpose == BotNav_Save)
             reachable = FindSaveTargetAwayFrom(work.origin, work.destination, work.startArea, work.resultPosition, work.distance);
         else
         {
             reachable = GetNavTravelDistance(work.origin, work.destination, work.startArea, work.goalArea, work.distance);
-            if (reachable && purpose == BotNav_TObjective && g_bBombPlanted)
+            if (reachable && ((purpose == BotNav_TObjective && g_bBombPlanted) || purpose == BotNav_C4Progress || purpose == BotNav_CTLooseGuard))
                 SetBotNavFirstHop(work);
         }
 
         work.checkedAt = GetGameTime();
-        work.status = reachable ? BotNav_Reachable : BotNav_Unreachable;
+        if (purpose != BotNav_BombEscape)
+            work.status = reachable ? BotNav_Reachable : BotNav_Unreachable;
         g_BotNavWork[client][purpose] = work;
         if (purpose == BotNav_BombTravel)
         {
             float distance, seconds;
-            GetBombTravelEstimate(client, distance, seconds);
+            BotNavStatus status = GetBombTravelEstimate(client, distance, seconds);
+            PublishRetakeLeadEstimate(client, status, work.distance, work.checkedAt);
+            if (status == BotNav_Reachable && g_fNextBombPlanAt > 0.0 && g_bBombPlanted)
+            {
+                int bomb = EntRefToEntIndex(work.targetRef);
+                int defuser = GetActiveCTDefuser(bomb);
+                g_bRetakeTooLate[client] = !(defuser != 0 && IsDefuseInTime(bomb))
+                    && GetEntPropFloat(bomb, Prop_Send, "m_flC4Blow") - work.checkedAt
+                        < seconds + GetDefuseDuration(client) + 0.5;
+                PlanCTRetake(client, bomb, 0, defuser, work.checkedAt);
+            }
         }
         else if (purpose == BotNav_BombEscape)
             ConsumeBombEscapeRoute(client);
         else if (purpose == BotNav_LooseBomb)
             UpdateLooseBombRescue(work.checkedAt);
         else if (purpose == BotNav_RetakeCover)
-            MoveToRetakeCover(client, work.origin);
+        {
+            int bomb = EntRefToEntIndex(work.targetRef);
+            PlanCTRetake(client, bomb, 0, GetActiveCTDefuser(bomb), work.checkedAt);
+        }
+        else if (purpose == BotNav_CTLooseGuard)
+            ConsumeLooseGuardRoute(client, work);
         else if (purpose == BotNav_DropPickup)
             ConsumeReservedDropRoute(client, work.targetRef);
         return;
